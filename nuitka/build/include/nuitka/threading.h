@@ -79,6 +79,12 @@ NUITKA_MAY_BE_UNUSED static inline bool CONSIDER_THREADING(PyThreadState *tstate
 }
 #else
 NUITKA_MAY_BE_UNUSED static inline bool CONSIDER_THREADING(PyThreadState *tstate) {
+    // CPython reports a QSBR quiescent state from its bytecode loop on every
+    // eval breaker check ("QSBR_QUIESCENT_STATE" in "ceval_macros.h"). Without
+    // one, delayed frees of shared dictionary keys and list arrays are never
+    // reclaimed, for any thread.
+    _Py_qsbr_quiescent_state(((_PyThreadStateImpl *)tstate)->qsbr);
+
     if (_Py_HandlePending(tstate) < 0) {
         return false;
     }

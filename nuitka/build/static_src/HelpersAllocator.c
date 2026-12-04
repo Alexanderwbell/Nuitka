@@ -954,7 +954,7 @@ static uint64_t Nuitka_qsbr_advance(struct _qsbr_shared *shared) {
     return _Py_atomic_add_uint64(&shared->wr_seq, QSBR_INCR) + QSBR_INCR;
 }
 
-static uint64_t Nuitka_qsbr_deferred_advance(struct _qsbr_thread_state *qsbr) {
+static uint64_t Nuitka_qsbr_deferred_advance(PyThreadState *tstate, struct _qsbr_thread_state *qsbr) {
     // Python 3.13.6 backported the QSBR changes from 3.14, older 3.13 releases
     // use a "deferrals" counter instead.
 #if PYTHON_VERSION >= 0x3d6
@@ -963,8 +963,18 @@ static uint64_t Nuitka_qsbr_deferred_advance(struct _qsbr_thread_state *qsbr) {
     }
 
     qsbr->deferred_count = 0;
-    qsbr->should_process = true;
+
+    // Later Python 3.14 releases request processing through the eval breaker,
+    // and no longer look at the flag.
+#ifdef _PY_EVAL_PROCESS_DELAYED_BIT
+    _Py_set_eval_breaker_bit(tstate, _PY_EVAL_PROCESS_DELAYED_BIT);
 #else
+    (void)tstate;
+    qsbr->should_process = true;
+#endif
+#else
+    (void)tstate;
+
     if (++qsbr->deferrals < QSBR_DEFERRED_LIMIT) {
         return Nuitka_qsbr_shared_next(qsbr->shared);
     }
@@ -1010,7 +1020,13 @@ static bool _Nuitka_qsbr_poll(struct _qsbr_thread_state *qsbr, uint64_t goal) {
 
 static void _NuitkaMem_free_work_item(uintptr_t ptr) {
     if (ptr & 0x01) {
+#if PYTHON_VERSION >= 0x3e0
+        // Python 3.14 tags objects queued by "_PyObject_XDecRefDelayed", as
+        // this queue is shared with CPython, these need a release, not a free.
+        Py_DECREF((PyObject *)(ptr - 1));
+#else
         PyObject_Free((char *)(ptr - 1));
+#endif
     } else {
         NuitkaMem_Free((void *)ptr);
     }
@@ -1024,14 +1040,17 @@ static void _Nuitka_process_queue(struct llist_node *head, struct _qsbr_thread_s
     while (!llist_empty(head)) {
         struct _mem_work_chunk *buf = work_queue_first(head);
 
-        while (buf->rd_idx < buf->wr_idx) {
+        if (buf->rd_idx < buf->wr_idx) {
             struct _mem_work_item *item = &buf->array[buf->rd_idx];
             if (!_Nuitka_qsbr_poll(qsbr, item->qsbr_goal)) {
                 return;
             }
 
-            _NuitkaMem_free_work_item(item->ptr);
+            // Releasing an object can run arbitrary code that processes this
+            // queue too, so the item is consumed first and "buf" not used after.
             buf->rd_idx++;
+            _NuitkaMem_free_work_item(item->ptr);
+            continue;
         }
 
         assert(buf->rd_idx == buf->wr_idx);
@@ -1141,15 +1160,25 @@ static void _NuitkaMem_FreeDelayed2(uintptr_t ptr) {
 
     if (buf == NULL) {
         buf = NuitkaMem_Calloc(1, sizeof(*buf));
+
+        if (buf != NULL) {
+            llist_insert_tail(head, &buf->node);
+        }
     }
 
     assert(buf != NULL && buf->wr_idx < WORK_ITEMS_PER_CHUNK);
-    uint64_t seq = Nuitka_qsbr_deferred_advance(tstate->qsbr);
+    uint64_t seq = Nuitka_qsbr_deferred_advance((PyThreadState *)tstate, tstate->qsbr);
     buf->array[buf->wr_idx].ptr = ptr;
     buf->array[buf->wr_idx].qsbr_goal = seq;
     buf->wr_idx++;
 
-#if PYTHON_VERSION >= 0x3d6
+#if PYTHON_VERSION >= 0x3e0
+    // Python 3.14 queues objects here too, and releasing them runs arbitrary
+    // code, which must not happen in the middle of a container resize. Like
+    // CPython 3.14, which no longer processes here even for a full chunk,
+    // leave it to "_Py_HandlePending", asked for it with the flag or the eval
+    // breaker bit when advancing.
+#elif PYTHON_VERSION >= 0x3d6
     if (buf->wr_idx == WORK_ITEMS_PER_CHUNK || _Py_qsbr_should_process(tstate->qsbr)) {
         tstate->qsbr->should_process = false;
         _NuitkaMem_ProcessDelayed((PyThreadState *)tstate);
