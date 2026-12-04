@@ -569,8 +569,7 @@ class CTypeCellObject(CTypeBase):
     def emitAssignmentCodeFromBoolCondition(cls, to_name, condition, emit):
         emit("""\
 {
-    PyObject *old = Nuitka_Cell_GET(%(to_name)s);
-    Nuitka_Cell_SET(%(to_name)s, Py_NewRef_IMMORTAL((%(condition)s) ? Py_True : Py_False));
+    PyObject *old = Nuitka_Cell_SwapTakeRef(%(to_name)s, Py_NewRef_IMMORTAL((%(condition)s) ? Py_True : Py_False));
     Py_XDECREF(old);
 }""" % {"to_name": to_name, "condition": condition})
 
@@ -675,8 +674,7 @@ class CTypePyCellObject(CTypeCellObject):
     def emitAssignmentCodeFromBoolCondition(cls, to_name, condition, emit):
         emit("""\
 {
-    PyObject *old = PyCell_GET((PyObject *)%(to_name)s);
-    PyCell_SET((PyObject *)%(to_name)s, Py_NewRef_IMMORTAL((%(condition)s) ? Py_True : Py_False));
+    PyObject *old = Nuitka_Cell_SwapTakeRef((struct Nuitka_CellObject *)%(to_name)s, Py_NewRef_IMMORTAL((%(condition)s) ? Py_True : Py_False));
     Py_XDECREF(old);
 }""" % {"to_name": to_name, "condition": condition})
 

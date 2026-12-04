@@ -59,17 +59,15 @@ template_write_local_clear_ref1 = """\
 
 template_write_shared_unclear_ref0 = """\
 {
-    PyObject *old = Nuitka_Cell_GET(%(identifier)s);
-    Nuitka_Cell_SET(%(identifier)s, %(tmp_name)s);
+    PyObject *old = Nuitka_Cell_SwapTakeRef(%(identifier)s, %(tmp_name)s);
     Py_XDECREF(old);
 }
 """
 
 template_write_shared_unclear_ref1 = """\
 {
-    PyObject *old = Nuitka_Cell_GET(%(identifier)s);
-    Nuitka_Cell_SET(%(identifier)s, %(tmp_name)s);
     Py_INCREF(%(tmp_name)s);
+    PyObject *old = Nuitka_Cell_SwapTakeRef(%(identifier)s, %(tmp_name)s);
     Py_XDECREF(old);
 }
 """
@@ -93,8 +91,7 @@ Py_XDECREF(%(identifier)s);
 
 template_del_shared_tolerant = """\
 {
-    PyObject *old = Nuitka_Cell_GET(%(identifier)s);
-    Nuitka_Cell_SET(%(identifier)s, NULL);
+    PyObject *old = Nuitka_Cell_SwapTakeRef(%(identifier)s, NULL);
     Py_XDECREF(old);
 }
 """
@@ -109,8 +106,7 @@ if (likely(%(result)s)) {
 
 template_del_shared_intolerant = """\
 {
-    PyObject *old = Nuitka_Cell_GET(%(identifier)s);
-    Nuitka_Cell_SET(%(identifier)s, NULL);
+    PyObject *old = Nuitka_Cell_SwapTakeRef(%(identifier)s, NULL);
     Py_XDECREF(old);
 
     %(result)s = old != NULL;
@@ -125,8 +121,7 @@ Py_DECREF(%(identifier)s);
 
 template_del_shared_known = """\
 {
-    PyObject *old = Nuitka_Cell_GET(%(identifier)s);
-    Nuitka_Cell_SET(%(identifier)s, NULL);
+    PyObject *old = Nuitka_Cell_SwapTakeRef(%(identifier)s, NULL);
 
     CHECK_OBJECT(old);
     Py_DECREF(old);
@@ -218,6 +213,7 @@ if (%(test_code)s) {
 %(access_code)s
 
     UPDATE_STRING_DICT0(tstate, (PyDictObject *)%(dict_name)s, (Nuitka_StringObject *)%(var_name)s, value);
+%(release_code)s
 } else {
     if (DICT_REMOVE_ITEM(tstate, %(dict_name)s, %(var_name)s) == false) {
         CLEAR_ERROR_OCCURRED(tstate);
@@ -235,6 +231,7 @@ if (%(test_code)s) {
         %(var_name)s,
         value
     );
+%(release_code)s
 }
 """
 
@@ -249,6 +246,7 @@ if (%(test_code)s) {
         %(var_name)s,
         value
     );
+%(release_code)s
 } else {
     PyObject *test_value = LOOKUP_SUBSCRIPT(
         tstate,
@@ -281,6 +279,7 @@ if (%(test_code)s) {
         %(var_name)s,
         value
     );
+%(release_code)s
 } else {
     %(tmp_name)s = true;
 }
@@ -404,33 +403,29 @@ PyCell_SET((PyObject *)%(identifier)s, %(tmp_name)s);
 
 template_write_py_cell_unclear_ref0 = """\
 {
-    PyObject *old = PyCell_GET((PyObject *)%(identifier)s);
-    PyCell_SET((PyObject *)%(identifier)s, %(tmp_name)s);
+    PyObject *old = Nuitka_Cell_SwapTakeRef((struct Nuitka_CellObject *)%(identifier)s, %(tmp_name)s);
     Py_XDECREF(old);
 }
 """
 
 template_write_py_cell_unclear_ref1 = """\
 {
-    PyObject *old = PyCell_GET((PyObject *)%(identifier)s);
-    PyCell_SET((PyObject *)%(identifier)s, %(tmp_name)s);
     Py_INCREF(%(tmp_name)s);
+    PyObject *old = Nuitka_Cell_SwapTakeRef((struct Nuitka_CellObject *)%(identifier)s, %(tmp_name)s);
     Py_XDECREF(old);
 }
 """
 
 template_del_py_cell_tolerant = """\
 {
-    PyObject *old = PyCell_GET((PyObject *)%(identifier)s);
-    PyCell_SET((PyObject *)%(identifier)s, NULL);
+    PyObject *old = Nuitka_Cell_SwapTakeRef((struct Nuitka_CellObject *)%(identifier)s, NULL);
     Py_XDECREF(old);
 }
 """
 
 template_del_py_cell_intolerant = """\
 {
-    PyObject *old = PyCell_GET((PyObject *)%(identifier)s);
-    PyCell_SET((PyObject *)%(identifier)s, NULL);
+    PyObject *old = Nuitka_Cell_SwapTakeRef((struct Nuitka_CellObject *)%(identifier)s, NULL);
     Py_XDECREF(old);
 
     %(result)s = old != NULL;
@@ -439,8 +434,7 @@ template_del_py_cell_intolerant = """\
 
 template_del_py_cell_known = """\
 {
-    PyObject *old = PyCell_GET((PyObject *)%(identifier)s);
-    PyCell_SET((PyObject *)%(identifier)s, NULL);
+    PyObject *old = Nuitka_Cell_SwapTakeRef((struct Nuitka_CellObject *)%(identifier)s, NULL);
 
     CHECK_OBJECT(old);
     Py_DECREF(old);

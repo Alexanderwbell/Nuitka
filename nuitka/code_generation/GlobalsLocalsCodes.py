@@ -11,7 +11,7 @@ from .CodeHelpers import (
     withObjectCodeTemporaryAssignment,
 )
 from .Emission import SourceCodeCollector
-from .ErrorCodes import getErrorExitBoolCode
+from .ErrorCodes import getErrorExitBoolCode, getReleaseCode
 from .Indentation import indented
 from .PythonAPICodes import generateCAPIObjectCode, getReferenceExportCode
 from .templates.CodeTemplatesVariables import (
@@ -141,14 +141,16 @@ def _getVariableDictUpdateCode(
 
     access_code = SourceCodeCollector()
 
+    value_declaration = VariableDeclaration(
+        c_type="PyObject *",
+        code_name="value",
+        init_value=None,
+        heap_name=None,
+        struct_name=None,
+    )
+
     getNonModuleVariableReferenceCode(
-        to_name=VariableDeclaration(
-            c_type="PyObject *",
-            code_name="value",
-            init_value=None,
-            heap_name=None,
-            struct_name=None,
-        ),
+        to_name=value_declaration,
         variable=variable,
         variable_trace=variable_trace,
         needs_check=False,
@@ -156,6 +158,10 @@ def _getVariableDictUpdateCode(
         emit=access_code,
         context=context,
     )
+
+    release_code = SourceCodeCollector()
+
+    getReleaseCode(release_name=value_declaration, emit=release_code, context=context)
 
     if is_dict:
         if initial:
@@ -170,6 +176,7 @@ def _getVariableDictUpdateCode(
                 "var_name": context.getConstantCode(constant=variable.getName()),
                 "test_code": test_code,
                 "access_code": indented(access_code),
+                "release_code": indented(release_code),
             }
         )
     else:
@@ -187,6 +194,7 @@ def _getVariableDictUpdateCode(
                 "var_name": context.getConstantCode(constant=variable.getName()),
                 "test_code": test_code,
                 "access_code": indented(access_code),
+                "release_code": indented(release_code),
                 "tmp_name": res_name,
             }
         )
