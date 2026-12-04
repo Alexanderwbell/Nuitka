@@ -38,22 +38,7 @@ NUITKA_MAY_BE_UNUSED static void CHAIN_EXCEPTION(PyThreadState *tstate, PyObject
 #endif
 
     if (old_exc_value != NULL && old_exc_value != Py_None && old_exc_value != exception_value) {
-        PyObject *current = old_exc_value;
-        while (true) {
-            PyObject *context = Nuitka_Exception_GetContext(current);
-            if (context == NULL) {
-                break;
-            }
-
-            CHECK_OBJECT(context);
-
-            if (context == exception_value) {
-                Nuitka_Exception_DeleteContext(current);
-                break;
-            }
-
-            current = context;
-        }
+        Nuitka_Exception_UnlinkFromContextChain(old_exc_value, exception_value);
 
         CHECK_OBJECT(old_exc_value);
         Nuitka_Exception_SetContext(exception_value, old_exc_value);

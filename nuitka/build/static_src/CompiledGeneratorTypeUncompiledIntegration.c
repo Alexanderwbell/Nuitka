@@ -288,23 +288,7 @@ static void Nuitka_PyErr_ChainStackItem(PyThreadState *tstate) {
         return;
     }
 
-    PyObject *chain_exception = current_exception;
-
-    while (true) {
-        PyObject *context = Nuitka_Exception_GetContext(chain_exception);
-        if (context == NULL) {
-            break;
-        }
-
-        CHECK_OBJECT(context);
-
-        if (context == handled_exception) {
-            Nuitka_Exception_DeleteContext(chain_exception);
-            break;
-        }
-
-        chain_exception = context;
-    }
+    Nuitka_Exception_UnlinkFromContextChain(current_exception, handled_exception);
 
     Nuitka_Exception_SetContext(current_exception, handled_exception);
 }

@@ -106,16 +106,7 @@ template_frame_guard_normal_exception_handler = """\
 RESTORE_FRAME_EXCEPTION(tstate, {{frame_identifier}});
 {% endif %}
 
-{
-    PyTracebackObject *exception_tb = GET_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}});
-    if (exception_tb == NULL) {
-        exception_tb = {{tb_making_code}};
-        SET_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}}, exception_tb);
-    } else if (exception_tb->tb_frame != &{{frame_identifier}}->m_frame) {
-        exception_tb = ADD_TRACEBACK(exception_tb, {{frame_identifier}}, {{exception_lineno}});
-        SET_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}}, exception_tb);
-    }
-}
+ADD_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}}, {{frame_identifier}}, {{exception_lineno}}, false, true);
 
 {% if attach_locals_code %}
 {{attach_locals_code}}
@@ -155,14 +146,7 @@ template_frame_guard_generator_exception_handler = """\
 {{frame_exception_exit}}:;
 
 if (!EXCEPTION_STATE_MATCH_GENERATOR(tstate, &{{exception_state_name}})) {
-    PyTracebackObject *exception_tb = GET_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}});
-    if (exception_tb == NULL) {
-        exception_tb = {{tb_making}};
-        SET_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}}, exception_tb);
-    } else if (({{exception_lineno}} != 0) && (exception_tb->tb_frame != &{{frame_identifier}}->m_frame)) {
-        exception_tb = ADD_TRACEBACK(exception_tb, {{frame_identifier}}, {{exception_lineno}});
-        SET_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}}, exception_tb);
-    }
+    ADD_EXCEPTION_STATE_TRACEBACK(&{{exception_state_name}}, {{frame_identifier}}, {{exception_lineno}}, true, true);
 
 {{attach_locals}}
 

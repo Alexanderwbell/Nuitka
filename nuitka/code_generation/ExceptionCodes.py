@@ -4,6 +4,7 @@
 """Exception handling."""
 
 from nuitka.Builtins import getBuiltinExceptionIdentifier
+from nuitka.options.Options import hasGuaranteedRuntimeGil
 from nuitka.PythonVersions import python_version
 
 from .CodeHelpers import (
@@ -18,6 +19,7 @@ from .PythonAPICodes import (
     makeArgDescFromExpression,
 )
 from .templates.CodeTemplatesExceptions import (
+    template_exception_caught_traceback_no_gil,
     template_publish_exception_to_handler,
 )
 
@@ -97,6 +99,16 @@ def generateExceptionCaughtTracebackCode(to_name, expression, emit, context):
         if keeper_exception_state_name is None:
             if python_version < 0x3B0:
                 emit("%s = (PyObject *)EXC_TRACEBACK(tstate);" % (value_name,))
+            elif not hasGuaranteedRuntimeGil():
+                # Without the GIL, the handled exception can be raised in other
+                # threads too, which replace its traceback, so a reference is
+                # needed.
+                emit(
+                    template_exception_caught_traceback_no_gil
+                    % {"value_name": value_name}
+                )
+
+                context.addCleanupTempName(value_name)
             else:
                 emit("""\
 %(value_name)s = (PyObject *)GET_EXCEPTION_TRACEBACK(EXC_VALUE(tstate));
@@ -147,9 +159,6 @@ def generateExceptionPublishCode(statement, emit, context):
     emit(
         template_publish_exception_to_handler
         % {
-            "tb_making": getTracebackMakingIdentifier(
-                context=context, lineno_name=keeper_lineno
-            ),
             "keeper_exception_state_name": keeper_exception_state_name,
             "keeper_lineno": keeper_lineno,
             "frame_identifier": context.getFrameHandle(),

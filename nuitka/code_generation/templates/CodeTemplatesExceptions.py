@@ -4,17 +4,28 @@
 """Templates for handling exceptions."""
 
 template_publish_exception_to_handler = """\
-{
-    PyTracebackObject *exception_tb = GET_EXCEPTION_STATE_TRACEBACK(&%(keeper_exception_state_name)s);
-    if (exception_tb == NULL) {
-        exception_tb = %(tb_making)s;
-        SET_EXCEPTION_STATE_TRACEBACK(&%(keeper_exception_state_name)s, exception_tb);
-    } else if (%(keeper_lineno)s != 0) {
-        exception_tb = ADD_TRACEBACK(exception_tb, %(frame_identifier)s, %(keeper_lineno)s);
-        SET_EXCEPTION_STATE_TRACEBACK(&%(keeper_exception_state_name)s, exception_tb);
-    }
-}
+ADD_EXCEPTION_STATE_TRACEBACK(&%(keeper_exception_state_name)s, %(frame_identifier)s, %(keeper_lineno)s, true, false);
 """
+
+template_exception_caught_traceback_no_gil = """\
+%(value_name)s = (PyObject *)GET_EXCEPTION_TRACEBACK1(EXC_VALUE(tstate));
+if (%(value_name)s == NULL) {
+    %(value_name)s = Py_None;
+    Py_INCREF_IMMORTAL(%(value_name)s);
+}"""
+
+template_reraise_frame_lineno_update_no_gil = """\
+{
+    PyTracebackObject *exception_tb = GET_EXCEPTION_TRACEBACK1(%(exception_state_name)s.exception_value);
+
+    if (exception_tb != NULL) {
+        if (exception_tb->tb_frame == &%(frame_identifier)s->m_frame) {
+            %(frame_identifier)s->m_frame.f_lineno = exception_tb->tb_lineno;
+        }
+
+        Py_DECREF(exception_tb);
+    }
+}"""
 
 template_error_catch_fetched_exception = """\
 if (unlikely(%(condition)s)) {

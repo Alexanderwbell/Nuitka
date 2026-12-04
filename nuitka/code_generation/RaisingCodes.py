@@ -7,6 +7,7 @@ from nuitka.Builtins import (
     getBuiltinExceptionIdentifier,
     isBaseExceptionSimpleExtension,
 )
+from nuitka.options.Options import hasGuaranteedRuntimeGil
 from nuitka.PythonVersions import python_version
 from nuitka.States import states
 
@@ -21,6 +22,9 @@ from .LineNumberCodes import (
     getErrorLineNumberUpdateCode,
 )
 from .PythonAPICodes import generateCAPIObjectCode, getReferenceExportCode
+from .templates.CodeTemplatesExceptions import (
+    template_reraise_frame_lineno_update_no_gil,
+)
 
 
 def generateReraiseCode(statement, emit, context):
@@ -282,7 +286,15 @@ if (unlikely(%(bool_res_name)s == false)) {
 
         frame_handle = context.getFrameHandle()
 
-        if frame_handle:
+        if frame_handle and not hasGuaranteedRuntimeGil():
+            emit(
+                template_reraise_frame_lineno_update_no_gil
+                % {
+                    "exception_state_name": exception_state_name,
+                    "frame_identifier": frame_handle,
+                }
+            )
+        elif frame_handle:
             emit(
                 """\
 {

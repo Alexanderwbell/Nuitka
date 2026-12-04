@@ -210,6 +210,38 @@ struct Nuitka_FrameObject {
 
 inline static void CHECK_CODE_OBJECT(PyCodeObject *code_object) { CHECK_OBJECT(code_object); }
 
+// Add an entry for the frame to the traceback of the exception state, creating
+// the traceback if there is none. With an existing traceback, "check_lineno"
+// adds nothing for a line number of 0, and "check_frame" adds nothing if its
+// most recent entry is for the frame already.
+NUITKA_MAY_BE_UNUSED static inline void
+ADD_EXCEPTION_STATE_TRACEBACK(struct Nuitka_ExceptionPreservationItem *exception_state,
+                              struct Nuitka_FrameObject *frame, int lineno, bool check_lineno, bool check_frame) {
+#ifdef Py_GIL_DISABLED
+    // The exception object can be raised in other threads at the same time, which
+    // replace its traceback too, so a reference is held while it is used.
+    PyTracebackObject *exception_tb = GET_EXCEPTION_TRACEBACK1(exception_state->exception_value);
+#else
+    PyTracebackObject *exception_tb = GET_EXCEPTION_STATE_TRACEBACK(exception_state);
+#endif
+
+    if (exception_tb == NULL) {
+        exception_tb = MAKE_TRACEBACK(frame, lineno);
+        SET_EXCEPTION_STATE_TRACEBACK(exception_state, exception_tb);
+
+        return;
+    }
+
+    if ((!check_lineno || lineno != 0) && (!check_frame || exception_tb->tb_frame != &frame->m_frame)) {
+        PyTracebackObject *traceback_new = ADD_TRACEBACK(exception_tb, frame, lineno);
+        SET_EXCEPTION_STATE_TRACEBACK(exception_state, traceback_new);
+    }
+
+#ifdef Py_GIL_DISABLED
+    Py_DECREF(exception_tb);
+#endif
+}
+
 NUITKA_MAY_BE_UNUSED static inline bool isFrameUnusable(struct Nuitka_FrameObject *frame_object) {
     CHECK_OBJECT_X(frame_object);
 
