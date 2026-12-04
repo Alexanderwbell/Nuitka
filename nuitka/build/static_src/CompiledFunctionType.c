@@ -375,7 +375,7 @@ static PyObject *Nuitka_Function_get_defaults(PyObject *self, void *data) {
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *result = (PyObject *)function->m_defaults;
+    PyObject *result = Nuitka_Function_GetDefaults(function);
     CHECK_OBJECT(result);
 
     Py_INCREF(result);
@@ -387,10 +387,23 @@ static void _onUpdatedCompiledFunctionDefaultsValue(struct Nuitka_FunctionObject
     assert(Nuitka_Function_Check((PyObject *)function));
 
     if (function->m_defaults == Py_None) {
-        function->m_defaults_given = 0;
+        FT_ATOMIC_STORE_SSIZE_RELAXED(function->m_defaults_given, 0);
     } else {
-        function->m_defaults_given = PyTuple_GET_SIZE(function->m_defaults);
+        FT_ATOMIC_STORE_SSIZE_RELAXED(function->m_defaults_given, PyTuple_GET_SIZE(function->m_defaults));
     }
+}
+
+// Release a value replaced in "__defaults__" or "__kwdefaults__". Without the
+// GIL, other threads may still use it without a reference until they report
+// a quiescent state, which spares every call taking a reference.
+static void releaseReplacedDefaultsValue(PyObject *old) {
+    CHECK_OBJECT_X(old);
+
+#ifdef Py_GIL_DISABLED
+    Nuitka_Object_XDecRefDelayed(old);
+#else
+    Py_XDECREF(old);
+#endif
 }
 
 static int Nuitka_Function_set_defaults(PyObject *self, PyObject *value, void *data) {
@@ -411,14 +424,22 @@ static int Nuitka_Function_set_defaults(PyObject *self, PyObject *value, void *d
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *old = function->m_defaults;
-    CHECK_OBJECT(old);
+    PyObject *old;
 
     Py_INCREF(value);
-    function->m_defaults = value;
-    Py_DECREF(old);
 
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(function);
+#endif
+    old = function->m_defaults;
+    FT_ATOMIC_STORE_PTR_RELEASE(function->m_defaults, value);
     _onUpdatedCompiledFunctionDefaultsValue(function);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    CHECK_OBJECT(old);
+    releaseReplacedDefaultsValue(old);
 
     return 0;
 }
@@ -430,14 +451,14 @@ static PyObject *Nuitka_Function_get_kwdefaults(PyObject *self, void *data) {
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *result = function->m_kwdefaults;
+    PyObject *result = Nuitka_Function_GetKwDefaultsRef(function);
     CHECK_OBJECT_X(result);
 
     if (result == NULL) {
         result = Py_None;
+        Py_INCREF(result);
     }
 
-    Py_INCREF(result);
     return result;
 }
 
@@ -463,12 +484,20 @@ static int Nuitka_Function_set_kwdefaults(PyObject *self, PyObject *value, void 
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *old = function->m_kwdefaults;
-    CHECK_OBJECT_X(old);
+    PyObject *old;
 
     Py_XINCREF(value);
-    function->m_kwdefaults = value;
-    Py_XDECREF(old);
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(function);
+#endif
+    old = function->m_kwdefaults;
+    FT_ATOMIC_STORE_PTR_RELEASE(function->m_kwdefaults, value);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    releaseReplacedDefaultsValue(old);
 
     return 0;
 }
@@ -848,7 +877,8 @@ static PyObject *Nuitka_Function_clone(PyObject *self, PyObject *unused) {
         Py_INCREF(function->m_closure[i]);
     }
 
-    Py_INCREF(function->m_defaults);
+    PyObject *defaults = Nuitka_Function_GetDefaults(function);
+    Py_INCREF(defaults);
 
 #if PYTHON_VERSION >= 0x3c0
     Py_XINCREF(function->m_type_params);
@@ -879,13 +909,17 @@ static PyObject *Nuitka_Function_clone(PyObject *self, PyObject *unused) {
         }
     }
 
-    PyObject *kwdefaults = function->m_kwdefaults;
+    PyObject *kwdefaults = Nuitka_Function_GetKwDefaultsRef(function);
     if (kwdefaults != NULL) {
-        if (DICT_SIZE(kwdefaults) != 0) {
-            kwdefaults = DICT_COPY(tstate, kwdefaults);
+        PyObject *kwdefaults_value = kwdefaults;
+
+        if (DICT_SIZE(kwdefaults_value) != 0) {
+            kwdefaults = DICT_COPY(tstate, kwdefaults_value);
         } else {
             kwdefaults = NULL;
         }
+
+        Py_DECREF(kwdefaults_value);
     }
 #endif
 
@@ -894,7 +928,7 @@ static PyObject *Nuitka_Function_clone(PyObject *self, PyObject *unused) {
 #if PYTHON_VERSION >= 0x300
                             function->m_qualname,
 #endif
-                            function->m_code_object, function->m_defaults,
+                            function->m_code_object, defaults,
 #if PYTHON_VERSION >= 0x300
                             kwdefaults, annotations,
 #endif
@@ -1378,9 +1412,14 @@ PyObject *Nuitka_Function_GetFunctionState(struct Nuitka_FunctionObject *functio
     PyObject *result = MAKE_TUPLE_EMPTY(tstate, 10);
     PyTuple_SET_ITEM(result, 0, Nuitka_PyLong_FromLong(offset));
     PyTuple_SET_ITEM(result, 1, code_object_desc);
-    PyTuple_SET_ITEM0(result, 2, function->m_defaults);
+    PyTuple_SET_ITEM0(result, 2, Nuitka_Function_GetDefaults(function));
 #if PYTHON_VERSION >= 0x300
-    PyTuple_SET_ITEM0(result, 3, function->m_kwdefaults ? function->m_kwdefaults : Py_None);
+    PyObject *kwdefaults = Nuitka_Function_GetKwDefaultsRef(function);
+    if (kwdefaults == NULL) {
+        kwdefaults = Py_None;
+        Py_INCREF(kwdefaults);
+    }
+    PyTuple_SET_ITEM(result, 3, kwdefaults);
 #else
     PyTuple_SET_ITEM_IMMORTAL(result, 3, Py_None);
 #endif
@@ -2730,7 +2769,8 @@ static bool _handleArgumentsPlainOnly(PyThreadState *tstate, struct Nuitka_Funct
     bool parameter_error = false;
 #endif
 
-    Py_ssize_t defaults_given = function->m_defaults_given;
+    PyObject *defaults = Nuitka_Function_GetDefaults(function);
+    Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
     if (args_size + defaults_given < arg_count) {
 #if PYTHON_VERSION < 0x270
@@ -2758,13 +2798,11 @@ static bool _handleArgumentsPlainOnly(PyThreadState *tstate, struct Nuitka_Funct
 #if PYTHON_VERSION >= 0x300
     if (parameter_error == false) {
 #endif
-        PyObject *source = function->m_defaults;
-
         for (Py_ssize_t i = args_size; i < arg_count; i++) {
             assert(python_pars[i] == NULL);
             assert(i + defaults_given >= arg_count);
 
-            python_pars[i] = PyTuple_GET_ITEM(source, defaults_given + i - arg_count);
+            python_pars[i] = PyTuple_GET_ITEM(defaults, defaults_given + i - arg_count);
             Py_INCREF(python_pars[i]);
         }
 #if PYTHON_VERSION >= 0x300
@@ -2837,7 +2875,8 @@ static bool handleMethodArgumentsPlainOnly(PyThreadState *tstate, struct Nuitka_
 #if PYTHON_VERSION >= 0x300
     bool parameter_error = false;
 #endif
-    Py_ssize_t defaults_given = function->m_defaults_given;
+    PyObject *defaults = Nuitka_Function_GetDefaults(function);
+    Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
     if (args_size + 1 + defaults_given < arg_count) {
 #if PYTHON_VERSION < 0x270
@@ -2869,7 +2908,7 @@ static bool handleMethodArgumentsPlainOnly(PyThreadState *tstate, struct Nuitka_
             assert(python_pars[i] == NULL);
             assert(i + defaults_given >= arg_count);
 
-            python_pars[i] = PyTuple_GET_ITEM(function->m_defaults, defaults_given + i - arg_count);
+            python_pars[i] = PyTuple_GET_ITEM(defaults, defaults_given + i - arg_count);
             Py_INCREF(python_pars[i]);
         }
 #if PYTHON_VERSION >= 0x300
@@ -2946,13 +2985,14 @@ static bool _handleArgumentsPlain(PyThreadState *tstate, struct Nuitka_FunctionO
             Py_INCREF(python_pars[i]);
         }
 
-        Py_ssize_t defaults_given = function->m_defaults_given;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         for (; i < arg_count; i++) {
             if (python_pars[i] == NULL) {
 
                 if (i + defaults_given >= arg_count) {
-                    python_pars[i] = PyTuple_GET_ITEM(function->m_defaults, defaults_given + i - arg_count);
+                    python_pars[i] = PyTuple_GET_ITEM(defaults, defaults_given + i - arg_count);
                     Py_INCREF(python_pars[i]);
                 } else {
 #if PYTHON_VERSION < 0x270
@@ -2969,7 +3009,8 @@ static bool _handleArgumentsPlain(PyThreadState *tstate, struct Nuitka_FunctionO
         }
     } else {
         Py_ssize_t usable = (args_size < arg_count ? args_size : arg_count);
-        Py_ssize_t defaults_given = function->m_defaults_given;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (defaults_given < arg_count - usable) {
 #if PYTHON_VERSION < 0x270
@@ -2997,7 +3038,7 @@ static bool _handleArgumentsPlain(PyThreadState *tstate, struct Nuitka_FunctionO
                 assert(python_pars[i] == NULL);
                 assert(i + defaults_given >= arg_count);
 
-                python_pars[i] = PyTuple_GET_ITEM(function->m_defaults, defaults_given + i - arg_count);
+                python_pars[i] = PyTuple_GET_ITEM(defaults, defaults_given + i - arg_count);
                 Py_INCREF(python_pars[i]);
             }
 #if PYTHON_VERSION >= 0x300
@@ -3040,15 +3081,21 @@ static bool resolveKwOnlyDefaults(PyThreadState *tstate, struct Nuitka_FunctionO
                                   PyObject **python_pars) {
     // Python 3 reports all missing keyword-only arguments at once.
     bool kw_only_error = false;
+    PyObject *kwdefaults = NULL;
 
     for (Py_ssize_t i = function->m_args_positional_count; i < function->m_args_keywords_count; i++) {
         if (python_pars[i] == NULL) {
             PyObject *arg_name = function->m_varnames[i];
 
-            if (function->m_kwdefaults != NULL) {
-                python_pars[i] = DICT_GET_ITEM1(tstate, function->m_kwdefaults, arg_name);
+            if (kwdefaults == NULL) {
+                kwdefaults = Nuitka_Function_GetKwDefaultsRef(function);
+            }
+
+            if (kwdefaults != NULL) {
+                python_pars[i] = DICT_GET_ITEM1(tstate, kwdefaults, arg_name);
 
                 if (unlikely(python_pars[i] == NULL && HAS_ERROR_OCCURRED(tstate))) {
+                    Py_DECREF(kwdefaults);
                     releaseParameters(function, python_pars);
                     return false;
                 }
@@ -3059,6 +3106,8 @@ static bool resolveKwOnlyDefaults(PyThreadState *tstate, struct Nuitka_FunctionO
             }
         }
     }
+
+    Py_XDECREF(kwdefaults);
 
     if (unlikely(kw_only_error)) {
         formatErrorTooFewKwOnlyArguments(tstate, function, &python_pars[function->m_args_positional_count]);
@@ -3716,20 +3765,21 @@ PyObject *Nuitka_CallFunctionVectorcall(PyThreadState *tstate, struct Nuitka_Fun
                                         PyObject *const *args, Py_ssize_t args_size, PyObject *const *kw_names,
                                         Py_ssize_t kw_size) {
     if (kw_size == 0) {
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
+
         if (function->m_args_simple && args_size == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < args_size; i++) {
                 Py_INCREF(args[i]);
             }
 
             return function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple &&
-                   args_size + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && args_size + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_overall_count);
             if (args_size > 0) {
                 memcpy(python_pars, args, args_size * sizeof(PyObject *));
             }
-            memcpy(python_pars + args_size, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + args_size, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_overall_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -3768,6 +3818,8 @@ static PyObject *Nuitka_Function_tp_call(PyObject *self, PyObject *tuple_args, P
     if (kw == NULL) {
         PyObject **args = &PyTuple_GET_ITEM(tuple_args, 0);
         Py_ssize_t args_size = PyTuple_GET_SIZE(tuple_args);
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && args_size == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < args_size; i++) {
@@ -3775,12 +3827,10 @@ static PyObject *Nuitka_Function_tp_call(PyObject *self, PyObject *tuple_args, P
             }
 
             return function->m_c_code(tstate, function, args);
-        } else if (function->m_args_simple &&
-                   args_size + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && args_size + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_overall_count);
             memcpy(python_pars, args, args_size * sizeof(PyObject *));
-            memcpy(python_pars + args_size, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + args_size, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_overall_count; i++) {
                 Py_INCREF(python_pars[i]);

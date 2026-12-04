@@ -36,11 +36,13 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 0 == function->m_args_positional_count) {
             result = function->m_c_code(tstate, function, NULL);
-        } else if (function->m_args_simple && 0 + function->m_defaults_given == function->m_args_positional_count) {
-            PyObject **python_pars = &PyTuple_GET_ITEM(function->m_defaults, 0);
+        } else if (function->m_args_simple && 0 + defaults_given == function->m_args_positional_count) {
+            PyObject **python_pars = &PyTuple_GET_ITEM(defaults, 0);
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -74,6 +76,8 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 0 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[0 + 1];
@@ -82,15 +86,13 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
                 Py_INCREF(method->m_object);
 
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       0 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 0 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
-                memcpy(python_pars + 1 + 0, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 0, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -454,16 +456,17 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 1 == function->m_args_positional_count) {
             Py_INCREF(args[0]);
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 1 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 1 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 1 * sizeof(PyObject *));
-            memcpy(python_pars + 1, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 1, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -519,6 +522,8 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 1 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[1 + 1];
@@ -529,16 +534,14 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
                 python_pars[1] = args[0];
                 Py_INCREF(args[0]);
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       1 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 1 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 1 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 1, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 1, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -934,16 +937,17 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 1 == function->m_args_positional_count) {
             Py_INCREF(args[0]);
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 1 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 1 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 1 * sizeof(PyObject *));
-            memcpy(python_pars + 1, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 1, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -999,6 +1003,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 1 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[1 + 1];
@@ -1009,16 +1015,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
                 python_pars[1] = args[0];
                 Py_INCREF(args[0]);
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       1 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 1 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 1 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 1, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 1, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -1386,18 +1390,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 2 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 2; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 2 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 2 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 2 * sizeof(PyObject *));
-            memcpy(python_pars + 2, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 2, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -1453,6 +1458,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 2 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[2 + 1];
@@ -1465,16 +1472,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       2 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 2 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 2 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 2, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 2, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -1850,18 +1855,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 2 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 2; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 2 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 2 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 2 * sizeof(PyObject *));
-            memcpy(python_pars + 2, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 2, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -1917,6 +1923,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 2 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[2 + 1];
@@ -1929,16 +1937,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       2 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 2 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 2 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 2, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 2, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -2286,18 +2292,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 3 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 3; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 3 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 3 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 3 * sizeof(PyObject *));
-            memcpy(python_pars + 3, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 3, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -2353,6 +2360,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 3 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[3 + 1];
@@ -2365,16 +2374,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       3 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 3 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 3 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 3, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 3, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -2750,18 +2757,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 3 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 3; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 3 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 3 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 3 * sizeof(PyObject *));
-            memcpy(python_pars + 3, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 3, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -2817,6 +2825,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 3 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[3 + 1];
@@ -2829,16 +2839,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       3 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 3 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 3 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 3, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 3, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -3186,18 +3194,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 4 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 4; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 4 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 4 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 4 * sizeof(PyObject *));
-            memcpy(python_pars + 4, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 4, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -3253,6 +3262,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 4 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[4 + 1];
@@ -3265,16 +3276,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       4 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 4 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 4 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 4, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 4, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -3650,18 +3659,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 4 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 4; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 4 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 4 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 4 * sizeof(PyObject *));
-            memcpy(python_pars + 4, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 4, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -3717,6 +3727,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 4 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[4 + 1];
@@ -3729,16 +3741,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       4 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 4 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 4 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 4, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 4, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -4086,18 +4096,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 5 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 5; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 5 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 5 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 5 * sizeof(PyObject *));
-            memcpy(python_pars + 5, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 5, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -4153,6 +4164,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 5 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[5 + 1];
@@ -4165,16 +4178,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       5 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 5 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 5 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 5, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 5, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -4550,18 +4561,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 5 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 5; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 5 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 5 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 5 * sizeof(PyObject *));
-            memcpy(python_pars + 5, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 5, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -4617,6 +4629,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 5 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[5 + 1];
@@ -4629,16 +4643,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       5 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 5 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 5 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 5, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 5, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -4986,18 +4998,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 6 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 6; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 6 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 6 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 6 * sizeof(PyObject *));
-            memcpy(python_pars + 6, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 6, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -5053,6 +5066,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 6 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[6 + 1];
@@ -5065,16 +5080,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       6 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 6 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 6 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 6, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 6, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -5450,18 +5463,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 6 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 6; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 6 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 6 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 6 * sizeof(PyObject *));
-            memcpy(python_pars + 6, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 6, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -5517,6 +5531,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 6 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[6 + 1];
@@ -5529,16 +5545,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       6 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 6 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 6 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 6, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 6, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -5886,18 +5900,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 7 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 7; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 7 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 7 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 7 * sizeof(PyObject *));
-            memcpy(python_pars + 7, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 7, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -5953,6 +5968,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 7 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[7 + 1];
@@ -5965,16 +5982,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       7 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 7 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 7 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 7, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 7, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -6350,18 +6365,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 7 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 7; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 7 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 7 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 7 * sizeof(PyObject *));
-            memcpy(python_pars + 7, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 7, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -6417,6 +6433,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 7 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[7 + 1];
@@ -6429,16 +6447,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       7 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 7 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 7 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 7, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 7, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -6786,18 +6802,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 8 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 8; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 8 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 8 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 8 * sizeof(PyObject *));
-            memcpy(python_pars + 8, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 8, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -6853,6 +6870,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 8 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[8 + 1];
@@ -6865,16 +6884,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       8 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 8 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 8 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 8, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 8, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -7250,18 +7267,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 8 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 8; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 8 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 8 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 8 * sizeof(PyObject *));
-            memcpy(python_pars + 8, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 8, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -7317,6 +7335,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 8 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[8 + 1];
@@ -7329,16 +7349,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       8 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 8 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 8 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 8, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 8, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -7686,18 +7704,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 9 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 9; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 9 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 9 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 9 * sizeof(PyObject *));
-            memcpy(python_pars + 9, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 9, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -7753,6 +7772,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 9 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[9 + 1];
@@ -7765,16 +7786,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       9 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 9 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 9 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 9, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 9, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -8150,18 +8169,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 9 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 9; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 9 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 9 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 9 * sizeof(PyObject *));
-            memcpy(python_pars + 9, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 9, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -8217,6 +8237,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 9 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[9 + 1];
@@ -8229,16 +8251,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       9 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 9 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 9 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 9, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 9, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -8586,18 +8606,19 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 10 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 10; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 10 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 10 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 10 * sizeof(PyObject *));
-            memcpy(python_pars + 10, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 10, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -8653,6 +8674,8 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 10 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[10 + 1];
@@ -8665,16 +8688,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       10 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 10 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 10 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 10, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 10, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
@@ -9050,18 +9071,19 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
 
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)called;
         PyObject *result;
+        PyObject *defaults = Nuitka_Function_GetDefaults(function);
+        Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
         if (function->m_args_simple && 10 == function->m_args_positional_count) {
             for (Py_ssize_t i = 0; i < 10; i++) {
                 Py_INCREF(args[i]);
             }
             result = function->m_c_code(tstate, function, (PyObject **)args);
-        } else if (function->m_args_simple && 10 + function->m_defaults_given == function->m_args_positional_count) {
+        } else if (function->m_args_simple && 10 + defaults_given == function->m_args_positional_count) {
             NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
             memcpy(python_pars, args, 10 * sizeof(PyObject *));
-            memcpy(python_pars + 10, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                   function->m_defaults_given * sizeof(PyObject *));
+            memcpy(python_pars + 10, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
             for (Py_ssize_t i = 0; i < function->m_args_positional_count; i++) {
                 Py_INCREF(python_pars[i]);
@@ -9117,6 +9139,8 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
             struct Nuitka_FunctionObject *function = method->m_function;
 
             PyObject *result;
+            PyObject *defaults = Nuitka_Function_GetDefaults(function);
+            Py_ssize_t defaults_given = Nuitka_Function_GetDefaultsCount(function, defaults);
 
             if (function->m_args_simple && 10 + 1 == function->m_args_positional_count) {
                 PyObject *python_pars[10 + 1];
@@ -9129,16 +9153,14 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
                     Py_INCREF(args[i]);
                 }
                 result = function->m_c_code(tstate, function, python_pars);
-            } else if (function->m_args_simple &&
-                       10 + 1 + function->m_defaults_given == function->m_args_positional_count) {
+            } else if (function->m_args_simple && 10 + 1 + defaults_given == function->m_args_positional_count) {
                 NUITKA_DYNAMIC_ARRAY_DECL(python_pars, PyObject *, function->m_args_positional_count);
 
                 python_pars[0] = method->m_object;
                 Py_INCREF(method->m_object);
 
                 memcpy(python_pars + 1, args, 10 * sizeof(PyObject *));
-                memcpy(python_pars + 1 + 10, &PyTuple_GET_ITEM(function->m_defaults, 0),
-                       function->m_defaults_given * sizeof(PyObject *));
+                memcpy(python_pars + 1 + 10, &PyTuple_GET_ITEM(defaults, 0), defaults_given * sizeof(PyObject *));
 
                 for (Py_ssize_t i = 1; i < function->m_args_overall_count; i++) {
                     Py_INCREF(python_pars[i]);
