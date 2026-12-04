@@ -1195,6 +1195,79 @@ void NuitkaMem_FreeDelayed(void *ptr) {
     _NuitkaMem_FreeDelayed2((uintptr_t)ptr);
 }
 
+#if PYTHON_VERSION < 0x3e0
+// Python 3.13 has no delayed release of objects, its queue above tags only
+// object memory to free. Objects that other threads may still use without a
+// reference therefore get a queue of their own, ordered by goal, and checked
+// whenever another object is added to it.
+struct Nuitka_DelayedObject {
+    struct Nuitka_DelayedObject *next;
+    PyObject *object;
+    uint64_t qsbr_goal;
+};
+
+static PyMutex Nuitka_delayed_objects_mutex;
+static struct Nuitka_DelayedObject *Nuitka_delayed_objects_head = NULL;
+static struct Nuitka_DelayedObject **Nuitka_delayed_objects_tail = &Nuitka_delayed_objects_head;
+
+void Nuitka_Object_XDecRefDelayed(PyObject *object) {
+    if (object == NULL || _Py_IsImmortal(object)) {
+        return;
+    }
+
+    struct Nuitka_DelayedObject *entry = (struct Nuitka_DelayedObject *)NuitkaMem_Malloc(sizeof(*entry));
+
+    // Out of memory, releasing at once is what CPython 3.13 does anyway.
+    if (unlikely(entry == NULL)) {
+        Py_DECREF(object);
+        return;
+    }
+
+    entry->next = NULL;
+    entry->object = object;
+
+    struct _qsbr_thread_state *qsbr = ((_PyThreadStateImpl *)_PyThreadState_GET())->qsbr;
+
+    PyMutex_Lock(&Nuitka_delayed_objects_mutex);
+
+    // Taking the goal under the lock keeps the queue ordered by it, so the
+    // releasable entries are always at the start.
+    entry->qsbr_goal = Nuitka_qsbr_advance(qsbr->shared);
+    *Nuitka_delayed_objects_tail = entry;
+    Nuitka_delayed_objects_tail = &entry->next;
+
+    struct Nuitka_DelayedObject **cut = &Nuitka_delayed_objects_head;
+    while (*cut != NULL && _Nuitka_qsbr_poll(qsbr, (*cut)->qsbr_goal)) {
+        cut = &(*cut)->next;
+    }
+
+    struct Nuitka_DelayedObject *ready = NULL;
+
+    if (cut != &Nuitka_delayed_objects_head) {
+        ready = Nuitka_delayed_objects_head;
+        Nuitka_delayed_objects_head = *cut;
+        *cut = NULL;
+
+        if (Nuitka_delayed_objects_head == NULL) {
+            Nuitka_delayed_objects_tail = &Nuitka_delayed_objects_head;
+        }
+    }
+
+    PyMutex_Unlock(&Nuitka_delayed_objects_mutex);
+
+    // Releasing runs arbitrary code, that may come back here, so not while
+    // holding the lock.
+    while (ready != NULL) {
+        struct Nuitka_DelayedObject *next = ready->next;
+
+        Py_DECREF(ready->object);
+        NuitkaMem_Free(ready);
+
+        ready = next;
+    }
+}
+#endif
+
 #endif
 
 #if defined(_NUITKA_DEBUG_DEBUG_ADDRESS_SANITIZER)

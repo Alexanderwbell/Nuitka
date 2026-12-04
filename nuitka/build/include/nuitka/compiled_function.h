@@ -112,6 +112,34 @@ static inline bool Nuitka_Function_Check(PyObject *obj) { return Py_TYPE(obj) ==
 
 static inline PyObject *Nuitka_Function_GetName(PyObject *obj) { return ((struct Nuitka_FunctionObject *)obj)->m_name; }
 
+// Get the defaults tuple, or "None", without a reference. Without the GIL,
+// "__defaults__" can be assigned by another thread at any time, so it must be
+// read only once, and the count of defaults must be taken from the same value
+// with "Nuitka_Function_GetDefaultsCount".
+static inline PyObject *Nuitka_Function_GetDefaults(struct Nuitka_FunctionObject const *function) {
+    return (PyObject *)FT_ATOMIC_LOAD_PTR_ACQUIRE(function->m_defaults);
+}
+
+static inline Py_ssize_t Nuitka_Function_GetDefaultsCount(struct Nuitka_FunctionObject const *function,
+                                                          PyObject *defaults) {
+#ifdef Py_GIL_DISABLED
+    (void)function;
+    return defaults == Py_None ? 0 : PyTuple_GET_SIZE(defaults);
+#else
+    (void)defaults;
+    return function->m_defaults_given;
+#endif
+}
+
+#if PYTHON_VERSION >= 0x300
+// Get the keyword-only defaults dict, or NULL, as a new reference.
+static inline PyObject *Nuitka_Function_GetKwDefaultsRef(struct Nuitka_FunctionObject const *function) {
+    PyObject *result = (PyObject *)FT_ATOMIC_LOAD_PTR_ACQUIRE(function->m_kwdefaults);
+    Py_XINCREF(result);
+    return result;
+}
+#endif
+
 PyObject *Nuitka_CallFunctionNoArgs(PyThreadState *tstate, struct Nuitka_FunctionObject const *function);
 
 PyObject *Nuitka_CallFunctionPosArgs(PyThreadState *tstate, struct Nuitka_FunctionObject const *function,

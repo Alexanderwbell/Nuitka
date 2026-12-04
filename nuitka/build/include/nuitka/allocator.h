@@ -404,6 +404,16 @@ NUITKA_MAY_BE_UNUSED static void NuitkaMem_Free(void *ptr) {
 #endif
 #endif
 
+#ifdef Py_GIL_DISABLED
+// Release a reference once every thread reported a quiescent state, for
+// values other threads may still be using without a reference of their own.
+#if PYTHON_VERSION >= 0x3e0
+#define Nuitka_Object_XDecRefDelayed(object) _PyObject_XDecRefDelayed(object)
+#else
+extern void Nuitka_Object_XDecRefDelayed(PyObject *object);
+#endif
+#endif
+
 #ifdef Py_REF_DEBUG
 static inline void Nuitka_Py_IncRefTotal(PyThreadState *tstate) {
 #if PYTHON_VERSION < 0x3c0
