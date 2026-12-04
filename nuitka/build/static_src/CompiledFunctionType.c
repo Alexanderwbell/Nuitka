@@ -211,16 +211,25 @@ static PyObject *Nuitka_Function_get_dict(PyObject *self, void *data) {
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
+    PyObject *result;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
     if (function->m_dict == NULL) {
         NUITKA_MAY_BE_UNUSED PyThreadState *tstate = PyThreadState_GET();
 
-        function->m_dict = MAKE_DICT_EMPTY(tstate);
+        FT_ATOMIC_STORE_PTR_RELEASE(function->m_dict, MAKE_DICT_EMPTY(tstate));
     }
 
-    CHECK_OBJECT(function->m_dict);
+    result = function->m_dict;
+    CHECK_OBJECT(result);
+    Py_INCREF(result);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
 
-    Py_INCREF(function->m_dict);
-    return function->m_dict;
+    return result;
 }
 
 static int Nuitka_Function_set_dict(PyObject *self, PyObject *value, void *data) {
@@ -238,11 +247,21 @@ static int Nuitka_Function_set_dict(PyObject *self, PyObject *value, void *data)
 
     if (likely(PyDict_Check(value))) {
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-        PyObject *old = function->m_dict;
-        CHECK_OBJECT_X(old);
+        PyObject *old;
 
         Py_INCREF(value);
-        function->m_dict = value;
+
+#ifdef Py_GIL_DISABLED
+        Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+        old = function->m_dict;
+        CHECK_OBJECT_X(old);
+
+        FT_ATOMIC_STORE_PTR_RELEASE(function->m_dict, value);
+#ifdef Py_GIL_DISABLED
+        Py_END_CRITICAL_SECTION();
+#endif
+
         Py_XDECREF(old);
 
         return 0;
@@ -479,6 +498,12 @@ static PyObject *Nuitka_Function_get_annotations(PyObject *self, void *data) {
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
+    PyObject *result;
+    bool annotate_failed = false;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
     if (function->m_annotations == NULL) {
         NUITKA_MAY_BE_UNUSED PyThreadState *tstate = PyThreadState_GET();
 #if PYTHON_VERSION < 0x3e0
@@ -486,21 +511,35 @@ static PyObject *Nuitka_Function_get_annotations(PyObject *self, void *data) {
 #else
         if (function->m_annotate == NULL || function->m_annotate == Py_None) {
             function->m_annotations = MAKE_DICT_EMPTY(tstate);
-            if (function->m_annotations == NULL) {
-                return NULL;
-            }
         } else {
-            function->m_annotations = CALL_FUNCTION_WITH_SINGLE_ARG(tstate, function->m_annotate, const_int_pos_1);
-            if (function->m_annotations == NULL) {
-                return NULL;
+            PyObject *annotate = function->m_annotate;
+            Py_INCREF(annotate);
+
+            PyObject *annotations = CALL_FUNCTION_WITH_SINGLE_ARG(tstate, annotate, const_int_pos_1);
+
+            Py_DECREF(annotate);
+
+            // The call can assign the annotations itself, and without the GIL
+            // other threads can do it while the critical section is suspended.
+            if (annotations == NULL) {
+                annotate_failed = true;
+            } else if (function->m_annotations == NULL) {
+                function->m_annotations = annotations;
+            } else {
+                Py_DECREF(annotations);
             }
         }
 #endif
     }
-    CHECK_OBJECT(function->m_annotations);
 
-    Py_INCREF(function->m_annotations);
-    return function->m_annotations;
+    result = annotate_failed ? NULL : function->m_annotations;
+    CHECK_OBJECT_X(result);
+    Py_XINCREF(result);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    return result;
 }
 
 static int Nuitka_Function_set_annotations(PyObject *self, PyObject *value, void *data) {
@@ -516,19 +555,34 @@ static int Nuitka_Function_set_annotations(PyObject *self, PyObject *value, void
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *old = function->m_annotations;
-    CHECK_OBJECT_X(old);
+    PyObject *old;
+#if PYTHON_VERSION >= 0x3e0
+    PyObject *old_annotate;
+#endif
 
     Py_XINCREF(value);
-    function->m_annotations = value;
-    Py_XDECREF(old);
 
-#if PYTHON_VERSION >= 0x3e0
-    old = function->m_annotate;
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    old = function->m_annotations;
     CHECK_OBJECT_X(old);
 
+    function->m_annotations = value;
+
+#if PYTHON_VERSION >= 0x3e0
+    old_annotate = function->m_annotate;
+    CHECK_OBJECT_X(old_annotate);
+
     function->m_annotate = NULL;
+#endif
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
     Py_XDECREF(old);
+#if PYTHON_VERSION >= 0x3e0
+    Py_XDECREF(old_annotate);
 #endif
 
     return 0;
@@ -570,19 +624,28 @@ static PyObject *Nuitka_Function_get_annotate(PyObject *self, void *data) {
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    if (function->m_annotate == NULL) {
+    PyObject *annotate;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    annotate = function->m_annotate;
+    CHECK_OBJECT_X(annotate);
+    Py_XINCREF(annotate);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    if (annotate == NULL) {
         Py_INCREF_IMMORTAL(Py_None);
         return Py_None;
     }
 
-    if (function->m_annotate == Py_None) {
+    if (annotate == Py_None) {
         return PyCFunction_NewEx(&Nuitka_Function_annotate_from_materialized_method, self, NULL);
     }
 
-    CHECK_OBJECT(function->m_annotate);
-
-    Py_INCREF(function->m_annotate);
-    return function->m_annotate;
+    return annotate;
 }
 
 static int Nuitka_Function_set_annotate(PyObject *self, PyObject *value, void *data) {
@@ -604,19 +667,31 @@ static int Nuitka_Function_set_annotate(PyObject *self, PyObject *value, void *d
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *old = function->m_annotate;
-    CHECK_OBJECT_X(old);
+    PyObject *old;
+    PyObject *old_annotations = NULL;
+
     Py_XINCREF(value);
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    old = function->m_annotate;
+    CHECK_OBJECT_X(old);
+
     function->m_annotate = value;
-    Py_XDECREF(old);
 
     if (value != NULL) {
-        old = function->m_annotations;
-        CHECK_OBJECT_X(old);
+        old_annotations = function->m_annotations;
+        CHECK_OBJECT_X(old_annotations);
 
         function->m_annotations = NULL;
-        Py_XDECREF(old);
     }
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    Py_XDECREF(old);
+    Py_XDECREF(old_annotations);
 
     return 0;
 }
