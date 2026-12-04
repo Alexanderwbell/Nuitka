@@ -655,6 +655,28 @@ NUITKA_MAY_BE_UNUSED static inline void RESTORE_FRAME_EXCEPTION(PyThreadState *t
 
 #endif
 
+#if PYTHON_VERSION >= 0x300
+// Replace a field of an exception object, e.g. its traceback, context, or
+// cause, with a value that may be NULL. The reference to the value is taken
+// over, the previous one is released. Without the GIL, the exception object can
+// be raised and modified in other threads at the same time.
+NUITKA_MAY_BE_UNUSED static inline void Nuitka_Exception_ReplaceField(PyObject *exception_value, PyObject **field,
+                                                                      PyObject *value) {
+    PyObject *old;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(exception_value);
+#endif
+    old = *field;
+    *field = value;
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    Py_XDECREF(old);
+}
+#endif
+
 // Similar to "PyException_SetTraceback", only done for Python3.
 #if PYTHON_VERSION < 0x300
 #define ATTACH_TRACEBACK_TO_EXCEPTION_VALUE(exception_value, exception_tb) ;
@@ -673,10 +695,8 @@ NUITKA_MAY_BE_UNUSED static inline void ATTACH_TRACEBACK_TO_EXCEPTION_VALUE(PyOb
 
     PyBaseExceptionObject *e = (PyBaseExceptionObject *)exception_value;
 
-    PyObject *old = e->traceback;
     Py_XINCREF(exception_tb);
-    e->traceback = (PyObject *)exception_tb;
-    Py_XDECREF(old);
+    Nuitka_Exception_ReplaceField(exception_value, &e->traceback, (PyObject *)exception_tb);
 }
 
 // Much like "PyException_GetTraceback", but does not give a reference.
@@ -687,6 +707,26 @@ NUITKA_MAY_BE_UNUSED static inline PyTracebackObject *GET_EXCEPTION_TRACEBACK(Py
     PyBaseExceptionObject *exc_object = (PyBaseExceptionObject *)(exception_value);
     return (PyTracebackObject *)exc_object->traceback;
 }
+
+#ifdef Py_GIL_DISABLED
+// Much like "PyException_GetTraceback", gives a new reference or NULL. Unlike
+// "GET_EXCEPTION_TRACEBACK" this is safe for an exception object that other
+// threads raise at the same time.
+NUITKA_MAY_BE_UNUSED static inline PyTracebackObject *GET_EXCEPTION_TRACEBACK1(PyObject *exception_value) {
+    CHECK_OBJECT(exception_value);
+    assert(PyExceptionInstance_Check(exception_value));
+
+    PyBaseExceptionObject *exc_object = (PyBaseExceptionObject *)(exception_value);
+    PyObject *result;
+
+    Py_BEGIN_CRITICAL_SECTION(exception_value);
+    result = exc_object->traceback;
+    Py_XINCREF(result);
+    Py_END_CRITICAL_SECTION();
+
+    return (PyTracebackObject *)result;
+}
+#endif
 
 #endif
 
@@ -1054,8 +1094,12 @@ ASSIGN_ARGS_FROM_EXCEPTION_PRESERVATION_STATE(struct Nuitka_ExceptionPreservatio
 
         *exception_type = (PyObject *)PyExceptionInstance_Class(*exception_value);
         Py_INCREF(*exception_type);
+#ifdef Py_GIL_DISABLED
+        *exception_tb = GET_EXCEPTION_TRACEBACK1(*exception_value);
+#else
         *exception_tb = GET_EXCEPTION_TRACEBACK(*exception_value);
         Py_XINCREF(*exception_tb);
+#endif
     } else {
         *exception_type = NULL;
         *exception_tb = NULL;
@@ -1072,7 +1116,12 @@ NUITKA_MAY_BE_UNUSED static void SET_EXCEPTION_STATE_TRACEBACK(struct Nuitka_Exc
                                                                PyTracebackObject *exception_tb) {
     ATTACH_TRACEBACK_TO_EXCEPTION_VALUE(exception_state->exception_value, exception_tb);
     Py_XDECREF(exception_tb);
+
+    // Without the GIL, another thread raising the same exception object can
+    // have replaced the traceback by now, which releases it.
+#ifndef Py_GIL_DISABLED
     CHECK_OBJECT_X(exception_tb);
+#endif
 }
 
 NUITKA_MAY_BE_UNUSED static bool HAS_EXCEPTION_STATE(struct Nuitka_ExceptionPreservationItem const *exception_state) {
@@ -1479,11 +1528,60 @@ NUITKA_MAY_BE_UNUSED static inline void Nuitka_Exception_SetContext(PyObject *se
     CHECK_OBJECT(context);
 
     Py_INCREF(context);
-    Py_XSETREF(_Nuitka_PyBaseExceptionObject_cast(self)->context, context);
+    Nuitka_Exception_ReplaceField(self, &_Nuitka_PyBaseExceptionObject_cast(self)->context, context);
 }
 
 NUITKA_MAY_BE_UNUSED static inline void Nuitka_Exception_DeleteContext(PyObject *self) {
-    Py_XSETREF(_Nuitka_PyBaseExceptionObject_cast(self)->context, NULL);
+    Nuitka_Exception_ReplaceField(self, &_Nuitka_PyBaseExceptionObject_cast(self)->context, NULL);
+}
+
+// Remove the link to "exception_value" from the context chain that starts at
+// "chain_exception", so the former can get the latter as its context without
+// creating a reference cycle.
+NUITKA_MAY_BE_UNUSED static inline void Nuitka_Exception_UnlinkFromContextChain(PyObject *chain_exception,
+                                                                                PyObject *exception_value) {
+#ifdef Py_GIL_DISABLED
+    // The exceptions of the chain can be raised in other threads at the same
+    // time, which replaces their context, so references are held to them.
+    Py_INCREF(chain_exception);
+#endif
+
+    while (true) {
+#ifdef Py_GIL_DISABLED
+        PyObject *context;
+
+        Py_BEGIN_CRITICAL_SECTION(chain_exception);
+        context = Nuitka_Exception_GetContext(chain_exception);
+        Py_XINCREF(context);
+        Py_END_CRITICAL_SECTION();
+#else
+        PyObject *context = Nuitka_Exception_GetContext(chain_exception);
+#endif
+
+        if (context == NULL) {
+            break;
+        }
+
+        CHECK_OBJECT(context);
+
+        if (context == exception_value) {
+            Nuitka_Exception_DeleteContext(chain_exception);
+
+#ifdef Py_GIL_DISABLED
+            Py_DECREF(context);
+#endif
+            break;
+        }
+
+#ifdef Py_GIL_DISABLED
+        Py_DECREF(chain_exception);
+#endif
+        chain_exception = context;
+    }
+
+#ifdef Py_GIL_DISABLED
+    Py_DECREF(chain_exception);
+#endif
 }
 
 #if PYTHON_VERSION >= 0x370
@@ -1508,23 +1606,7 @@ NUITKA_MAY_BE_UNUSED static inline void CHAIN_EXCEPTION_STACK_ITEM(PyThreadState
     ASSERT_NORMALIZED_EXCEPTION_VALUE(current_exception);
 
     if (current_exception != handled_exception) {
-        PyObject *chain_exception = handled_exception;
-
-        while (true) {
-            PyObject *context = Nuitka_Exception_GetContext(chain_exception);
-            if (context == NULL) {
-                break;
-            }
-
-            CHECK_OBJECT(context);
-
-            if (context == current_exception) {
-                Nuitka_Exception_DeleteContext(chain_exception);
-                break;
-            }
-
-            chain_exception = context;
-        }
+        Nuitka_Exception_UnlinkFromContextChain(handled_exception, current_exception);
 
         Nuitka_Exception_SetContext(current_exception, handled_exception);
     }
@@ -1555,7 +1637,7 @@ ADD_EXCEPTION_CONTEXT(PyThreadState *tstate, struct Nuitka_ExceptionPreservation
 NUITKA_MAY_BE_UNUSED static inline void Nuitka_Exception_SetCause(PyObject *self, PyObject *cause) {
     PyBaseExceptionObject *base_self = _Nuitka_PyBaseExceptionObject_cast(self);
     base_self->suppress_context = 1;
-    Py_XSETREF(base_self->cause, cause);
+    Nuitka_Exception_ReplaceField(self, &base_self->cause, cause);
 }
 
 #endif

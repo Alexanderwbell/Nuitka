@@ -7,7 +7,7 @@ from nuitka.Builtins import (
     getBuiltinExceptionIdentifier,
     isBaseExceptionSimpleExtension,
 )
-from nuitka.PythonVersions import python_version
+from nuitka.PythonVersions import isPythonWithGil, python_version
 from nuitka.States import states
 
 from .CodeHelpers import (
@@ -22,6 +22,9 @@ from .LineNumberCodes import (
     getErrorLineNumberUpdateCode,
 )
 from .PythonAPICodes import getReferenceExportCode
+from .templates.CodeTemplatesExceptions import (
+    template_reraise_frame_lineno_update_no_gil,
+)
 
 
 def generateReraiseCode(statement, emit, context):
@@ -298,7 +301,15 @@ if (unlikely(%(bool_res_name)s == false)) {
 
         frame_handle = context.getFrameHandle()
 
-        if frame_handle:
+        if frame_handle and not isPythonWithGil():
+            emit(
+                template_reraise_frame_lineno_update_no_gil
+                % {
+                    "exception_state_name": exception_state_name,
+                    "frame_identifier": frame_handle,
+                }
+            )
+        elif frame_handle:
             emit(
                 """\
 {
