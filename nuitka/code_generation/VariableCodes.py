@@ -30,6 +30,7 @@ from .ErrorCodes import (
     getAssertionCode,
     getLocalVariableReferenceErrorCode,
     getNameReferenceErrorCode,
+    getReleaseCode,
 )
 from .LineNumberCodes import emitLineNumberUpdateCode
 from .PythonAPICodes import getCAPIObjectCode
@@ -155,6 +156,52 @@ def getModuleVariableReferenceCode(
     )
 
 
+def _getSharedVariableOwnedReferenceCode(
+    to_name,
+    variable,
+    variable_declaration,
+    needs_check,
+    conversion_check,
+    emit,
+    context,
+):
+    """Read a cell variable as a reference owned by the generated code.
+
+    Notes:
+        Without the GIL, another thread sharing the cell can assign it at any
+        time and release the previous value, so a borrowed value is not
+        usable.
+    """
+    value_name = context.allocateTempName("cell_value", unique=True)
+
+    emit(
+        "%s = Nuitka_Cell_GetRef((struct Nuitka_CellObject *)%s);"
+        % (value_name, variable_declaration)
+    )
+
+    if needs_check:
+        getLocalVariableReferenceErrorCode(
+            variable=variable,
+            condition="%s == NULL" % value_name,
+            emit=emit,
+            context=context,
+        )
+    else:
+        emit("CHECK_OBJECT(%s);" % value_name)
+
+    context.addCleanupTempName(value_name)
+
+    to_name.getCType().emitAssignConversionCode(
+        to_name=to_name,
+        value_name=value_name,
+        needs_check=conversion_check,
+        emit=emit,
+        context=context,
+    )
+
+    getReleaseCode(release_name=value_name, emit=emit, context=context)
+
+
 def getNonModuleVariableReferenceCode(
     to_name, variable, variable_trace, needs_check, conversion_check, emit, context
 ):
@@ -164,6 +211,22 @@ def getNonModuleVariableReferenceCode(
         variable_declaration = getLocalVariableDeclaration(
             context, variable, variable_trace
         )
+
+        if not hasGuaranteedRuntimeGil() and variable_declaration.getCType() in (
+            CTypeCellObject,
+            CTypePyCellObject,
+        ):
+            _getSharedVariableOwnedReferenceCode(
+                to_name=to_name,
+                variable=variable,
+                variable_declaration=variable_declaration,
+                needs_check=needs_check,
+                conversion_check=conversion_check,
+                emit=emit,
+                context=context,
+            )
+
+            return
 
         value_name = variable_declaration.getCType().emitValueAccessCode(
             value_name=variable_declaration, emit=emit, context=context

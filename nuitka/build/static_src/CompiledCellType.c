@@ -141,23 +141,29 @@ static int Nuitka_Cell_tp_clear(PyObject *self) {
 
 static PyObject *Nuitka_Cell_get_contents(PyObject *self, void *data) {
     struct Nuitka_CellObject *cell = (struct Nuitka_CellObject *)self;
-    if (unlikely(cell->ob_ref == NULL)) {
+
+#ifdef Py_GIL_DISABLED
+    PyObject *result = Nuitka_Cell_GetRef(cell);
+#else
+    PyObject *result = cell->ob_ref;
+    Py_XINCREF(result);
+#endif
+
+    if (unlikely(result == NULL)) {
         PyThreadState *tstate = PyThreadState_GET();
 
         SET_CURRENT_EXCEPTION_TYPE0_STR(tstate, PyExc_ValueError, "Cell is empty");
         return NULL;
     }
 
-    Py_INCREF(cell->ob_ref);
-    return cell->ob_ref;
+    return result;
 }
 
 #if PYTHON_VERSION >= 0x370
 static int Nuitka_Cell_set_contents(PyObject *self, PyObject *value, void *data) {
     struct Nuitka_CellObject *cell = (struct Nuitka_CellObject *)self;
-    PyObject *old = cell->ob_ref;
 
-    if (old != NULL && value == NULL) {
+    if (Nuitka_Cell_GET(cell) != NULL && value == NULL) {
         PyThreadState *tstate = PyThreadState_GET();
 
         SET_CURRENT_EXCEPTION_TYPE0_STR(tstate, PyExc_RuntimeError,
@@ -165,8 +171,8 @@ static int Nuitka_Cell_set_contents(PyObject *self, PyObject *value, void *data)
         return -1;
     }
 
-    cell->ob_ref = value;
     Py_XINCREF(value);
+    PyObject *old = Nuitka_Cell_SwapTakeRef(cell, value);
     Py_XDECREF(old);
 
     return 0;

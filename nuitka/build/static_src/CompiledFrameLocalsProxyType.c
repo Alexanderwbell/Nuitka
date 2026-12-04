@@ -74,6 +74,7 @@ static PyObject *_Nuitka_FrameLocalsProxy_to_dict(Nuitka_FrameLocalsProxyObject 
             offset = Nuitka_FrameLocals_AlignUp(offset, Nuitka_FrameLocals_Align(type));
             void *slot = (char *)frame->m_locals_ptr + offset;
             PyObject *value = NULL;
+            PyObject *cell_value = NULL;
             switch (type) {
             case NUITKA_TYPE_DESCRIPTION_OBJECT:
             case NUITKA_TYPE_DESCRIPTION_OBJECT_PTR:
@@ -82,7 +83,8 @@ static PyObject *_Nuitka_FrameLocalsProxy_to_dict(Nuitka_FrameLocalsProxyObject 
             case NUITKA_TYPE_DESCRIPTION_CELL: {
                 struct Nuitka_CellObject *cell = *(struct Nuitka_CellObject **)slot;
                 if (cell != NULL) {
-                    value = Nuitka_CellOrPyCell_GET((PyObject *)cell);
+                    cell_value = Nuitka_Cell_GetRef(cell);
+                    value = cell_value;
                 }
                 break;
             }
@@ -108,6 +110,7 @@ static PyObject *_Nuitka_FrameLocalsProxy_to_dict(Nuitka_FrameLocalsProxyObject 
                 PyObject *name = *var_names;
                 DICT_SET_ITEM_INFALLIBLE(tstate, result, name, value);
             }
+            Py_XDECREF(cell_value);
             var_names++;
             offset += Nuitka_FrameLocals_Size(type);
         }
@@ -273,10 +276,15 @@ static PyObject *_Nuitka_FrameLocalsProxy_subscript(PyObject *self, PyObject *ke
         }
         case NUITKA_TYPE_DESCRIPTION_CELL: {
             struct Nuitka_CellObject *cell = *(struct Nuitka_CellObject **)slot;
-            PyObject *value = Nuitka_CellOrPyCell_GET((PyObject *)cell);
-            CHECK_OBJECT(value);
-            Py_INCREF(value);
-            return value;
+            PyObject *value = Nuitka_Cell_GetRef(cell);
+
+            // Without the GIL, another thread can have emptied the cell since
+            // the check that it has a value.
+            if (value != NULL) {
+                return value;
+            }
+
+            break;
         }
         case NUITKA_TYPE_DESCRIPTION_NILONG: {
             nuitka_ilong *nilong = (nuitka_ilong *)slot;
@@ -359,9 +367,8 @@ static int _Nuitka_FrameLocalsProxy_ass_subscript(PyObject *self, PyObject *key,
                 return 0;
             }
 
-            PyObject *old = Nuitka_CellOrPyCell_GET((PyObject *)cell);
-            Nuitka_CellOrPyCell_SET((PyObject *)cell, value);
             Py_INCREF(value);
+            PyObject *old = Nuitka_Cell_SwapTakeRef(cell, value);
             Py_XDECREF(old);
             return 0;
         }

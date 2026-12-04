@@ -52,15 +52,56 @@ NUITKA_MAY_BE_UNUSED static inline void Nuitka_Cell_SET(struct Nuitka_CellObject
     CHECK_OBJECT(cell_object);
 
     assert(Nuitka_Cell_Check((PyObject *)cell_object));
-    cell_object->ob_ref = value;
+    FT_ATOMIC_STORE_PTR_RELEASE(cell_object->ob_ref, value);
 }
 
-NUITKA_MAY_BE_UNUSED static inline void Nuitka_CellOrPyCell_SET(PyObject *cell, PyObject *value) {
+// Replace the cell content, which may be NULL, with a value that may be NULL
+// too. The reference to the value is taken over by the cell, the previous
+// content is returned and its reference becomes owned by the caller. Works for
+// compiled cells and "PyCellObject" alike, much like "PyCell_SwapTakeRef".
+NUITKA_MAY_BE_UNUSED static inline PyObject *Nuitka_Cell_SwapTakeRef(struct Nuitka_CellObject *cell_object,
+                                                                     PyObject *value) {
     CHECK_OBJECT_X(value);
-    CHECK_OBJECT(cell);
+    CHECK_OBJECT(cell_object);
+    assert(Nuitka_CellOrPyCell_Check((PyObject *)cell_object));
 
-    assert(Nuitka_CellOrPyCell_Check(cell));
-    ((struct Nuitka_CellObject *)cell)->ob_ref = value;
+    PyObject *old;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(cell_object);
+#endif
+    old = cell_object->ob_ref;
+    FT_ATOMIC_STORE_PTR_RELEASE(cell_object->ob_ref, value);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    return old;
+}
+
+// Get the cell content as a new reference, or NULL when empty. Works for
+// compiled cells and "PyCellObject" alike, much like "PyCell_GetRef". Unlike
+// "Nuitka_Cell_GET" this is safe against other threads assigning the cell.
+NUITKA_MAY_BE_UNUSED static inline PyObject *Nuitka_Cell_GetRef(struct Nuitka_CellObject *cell_object) {
+    CHECK_OBJECT(cell_object);
+    assert(Nuitka_CellOrPyCell_Check((PyObject *)cell_object));
+
+    PyObject *result;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(cell_object);
+    result = cell_object->ob_ref;
+
+    if (result != NULL) {
+        _Py_NewRefWithLock(result);
+    }
+    Py_END_CRITICAL_SECTION();
+#else
+    result = cell_object->ob_ref;
+    Py_XINCREF(result);
+#endif
+
+    return result;
 }
 
 #endif
