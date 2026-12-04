@@ -663,16 +663,26 @@ PyObject *LOOKUP_SPECIAL(PyThreadState *tstate, PyObject *source, PyObject *attr
     // TODO: There is heavy optimization in CPython to avoid it. Potentially
     // that's worth it to imitate that.
 
+#ifdef Py_GIL_DISABLED
+    PyObject *result = _PyType_LookupRef(Py_TYPE(source), attr_name);
+#else
     PyObject *result = Nuitka_TypeLookup(Py_TYPE(source), attr_name);
+#endif
 
     if (likely(result)) {
         descrgetfunc func = Py_TYPE(result)->tp_descr_get;
 
         if (func == NULL) {
+#ifndef Py_GIL_DISABLED
             Py_INCREF(result);
+#endif
             return result;
         } else {
             PyObject *func_result = func(result, source, (PyObject *)(Py_TYPE(source)));
+
+#ifdef Py_GIL_DISABLED
+            Py_DECREF(result);
+#endif
 
             if (unlikely(func_result == NULL)) {
                 return NULL;
@@ -732,7 +742,11 @@ PyObject *LOOKUP_SPECIAL_NO_ERROR(PyObject *source, PyObject *attr_name) {
         }
     }
 
+#ifdef Py_GIL_DISABLED
+    PyObject *descr = _PyType_LookupRef(type, attr_name);
+#else
     PyObject *descr = Nuitka_TypeLookup(type, attr_name);
+#endif
 
     if (descr == NULL) {
         return NULL;
@@ -741,11 +755,20 @@ PyObject *LOOKUP_SPECIAL_NO_ERROR(PyObject *source, PyObject *attr_name) {
     descrgetfunc func = Py_TYPE(descr)->tp_descr_get;
 
     if (func == NULL) {
+#ifndef Py_GIL_DISABLED
         Py_INCREF(descr);
+#endif
         return descr;
     }
 
+#ifdef Py_GIL_DISABLED
+    PyObject *result = func(descr, source, (PyObject *)type);
+    Py_DECREF(descr);
+
+    return result;
+#else
     return func(descr, source, (PyObject *)type);
+#endif
 }
 #endif
 
