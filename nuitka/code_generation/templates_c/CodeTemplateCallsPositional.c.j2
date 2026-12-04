@@ -446,7 +446,14 @@ PyObject *CALL_FUNCTION_WITH_ARGS{{args_count}}(PyThreadState *tstate, PyObject 
                         pos_args = NULL;
 {% endif %}
 
+{# Without the GIL, another thread can replace "__init__" on the type and
+   release it while it is being called, so a reference is held then. #}
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -465,6 +472,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS{{args_count}}(PyThreadState *tstate, PyObject 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError, const_str_plain___init__);
@@ -477,6 +487,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS{{args_count}}(PyThreadState *tstate, PyObject 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
 {% if args_count == 0 %}
@@ -501,6 +514,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS{{args_count}}(PyThreadState *tstate, PyObject 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);

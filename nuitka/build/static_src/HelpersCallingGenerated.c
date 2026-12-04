@@ -284,7 +284,12 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -303,6 +308,9 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -316,6 +324,9 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionNoArgs(
@@ -327,6 +338,10 @@ PyObject *CALL_FUNCTION_NO_ARGS(PyThreadState *tstate, PyObject *called) {
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -748,7 +763,12 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -767,6 +787,9 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -780,6 +803,9 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -791,6 +817,10 @@ PyObject *CALL_FUNCTION_WITH_SINGLE_ARG(PyThreadState *tstate, PyObject *called,
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -1213,7 +1243,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -1232,6 +1267,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -1245,6 +1283,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -1256,6 +1297,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS1(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -1664,7 +1709,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -1683,6 +1733,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -1696,6 +1749,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -1707,6 +1763,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS2(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -2113,7 +2173,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -2132,6 +2197,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -2145,6 +2213,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -2156,6 +2227,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS2(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -2564,7 +2639,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -2583,6 +2663,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -2596,6 +2679,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -2607,6 +2693,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS3(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -3013,7 +3103,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -3032,6 +3127,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -3045,6 +3143,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -3056,6 +3157,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS3(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -3464,7 +3569,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -3483,6 +3593,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -3496,6 +3609,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -3507,6 +3623,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS4(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -3913,7 +4033,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -3932,6 +4057,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -3945,6 +4073,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -3956,6 +4087,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS4(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -4364,7 +4499,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -4383,6 +4523,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -4396,6 +4539,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -4407,6 +4553,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS5(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -4813,7 +4963,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -4832,6 +4987,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -4845,6 +5003,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -4856,6 +5017,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS5(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -5264,7 +5429,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -5283,6 +5453,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -5296,6 +5469,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -5307,6 +5483,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS6(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -5713,7 +5893,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -5732,6 +5917,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -5745,6 +5933,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -5756,6 +5947,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS6(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -6164,7 +6359,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -6183,6 +6383,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -6196,6 +6399,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -6207,6 +6413,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS7(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -6613,7 +6823,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -6632,6 +6847,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -6645,6 +6863,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -6656,6 +6877,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS7(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -7064,7 +7289,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -7083,6 +7313,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -7096,6 +7329,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -7107,6 +7343,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS8(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -7513,7 +7753,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -7532,6 +7777,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -7545,6 +7793,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -7556,6 +7807,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS8(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -7964,7 +8219,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -7983,6 +8243,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -7996,6 +8259,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -8007,6 +8273,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS9(PyThreadState *tstate, PyObject *called, PyOb
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -8413,7 +8683,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -8432,6 +8707,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -8445,6 +8723,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -8456,6 +8737,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS9(PyThreadState *tstate, PyObject *called, 
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -8864,7 +9149,12 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
                         Py_XDECREF(pos_args);
                         pos_args = NULL;
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -8883,6 +9173,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -8896,6 +9189,9 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -8907,6 +9203,10 @@ PyObject *CALL_FUNCTION_WITH_ARGS10(PyThreadState *tstate, PyObject *called, PyO
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
@@ -9313,7 +9613,12 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
                 if (NuitkaType_HasFeatureClass(type) && type->tp_init != NULL) {
                     if (type->tp_init == default_tp_init_wrapper) {
 
+#ifdef Py_GIL_DISABLED
+                        PyObject *init_method = _PyType_LookupRef(type, const_str_plain___init__);
+                        PyObject *init_method_reference = init_method;
+#else
                         PyObject *init_method = Nuitka_TypeLookup(type, const_str_plain___init__);
+#endif
                         assert(init_method != NULL);
 
                         bool is_compiled_function = false;
@@ -9332,6 +9637,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
 
                         if (unlikely(init_method == NULL)) {
                             Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                            Py_XDECREF(init_method_reference);
+#endif
 
                             if (!HAS_ERROR_OCCURRED(tstate)) {
                                 SET_CURRENT_EXCEPTION_TYPE0_VALUE0(tstate, PyExc_AttributeError,
@@ -9345,6 +9653,9 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
                         if (is_compiled_function) {
                             if (unlikely(Py_EnterRecursiveCall((char *)" while calling a Python object"))) {
                                 Py_DECREF(obj);
+#ifdef Py_GIL_DISABLED
+                                Py_DECREF(init_method_reference);
+#endif
                                 return NULL;
                             }
                             result = Nuitka_CallMethodFunctionPosArgs(
@@ -9356,6 +9667,10 @@ PyObject *CALL_FUNCTION_WITH_POS_ARGS10(PyThreadState *tstate, PyObject *called,
                                 Py_DECREF(init_method);
                             }
                         }
+
+#ifdef Py_GIL_DISABLED
+                        Py_DECREF(init_method_reference);
+#endif
 
                         if (unlikely(result == NULL)) {
                             Py_DECREF(obj);
