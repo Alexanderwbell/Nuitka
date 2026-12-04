@@ -205,22 +205,38 @@ static int Nuitka_Function_set_doc(PyObject *self, PyObject *value, void *data) 
     return 0;
 }
 
+// Gives a new reference to the "__dict__" of the function, or NULL if there is
+// none and "create" is not set. Free-threaded CPython 3.13+ reads this slot
+// without a lock for attribute lookups, and creates it under the critical
+// section of the object with a release store, which this matches.
+static PyObject *Nuitka_Function_GetDictRef(struct Nuitka_FunctionObject *function, bool create) {
+    PyObject *result;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(function);
+#endif
+    if (function->m_dict == NULL && create) {
+        NUITKA_MAY_BE_UNUSED PyThreadState *tstate = PyThreadState_GET();
+
+        FT_ATOMIC_STORE_PTR_RELEASE(function->m_dict, MAKE_DICT_EMPTY(tstate));
+    }
+
+    result = function->m_dict;
+    CHECK_OBJECT_X(result);
+    Py_XINCREF(result);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    return result;
+}
+
 static PyObject *Nuitka_Function_get_dict(PyObject *self, void *data) {
     CHECK_OBJECT(self);
     assert(Nuitka_Function_Check(self));
     assert(_PyObject_GC_IS_TRACKED(self));
 
-    struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    if (function->m_dict == NULL) {
-        NUITKA_MAY_BE_UNUSED PyThreadState *tstate = PyThreadState_GET();
-
-        function->m_dict = MAKE_DICT_EMPTY(tstate);
-    }
-
-    CHECK_OBJECT(function->m_dict);
-
-    Py_INCREF(function->m_dict);
-    return function->m_dict;
+    return Nuitka_Function_GetDictRef((struct Nuitka_FunctionObject *)self, true);
 }
 
 static int Nuitka_Function_set_dict(PyObject *self, PyObject *value, void *data) {
@@ -237,6 +253,13 @@ static int Nuitka_Function_set_dict(PyObject *self, PyObject *value, void *data)
     }
 
     if (likely(PyDict_Check(value))) {
+#ifdef Py_GIL_DISABLED
+        // Free-threaded CPython uses the "__dict__" of an object without a lock
+        // for attribute lookups. Its own setter replaces it in the way those
+        // need, which since 3.14 releases the old one only after all threads
+        // reported a quiescent state.
+        return PyObject_GenericSetDict(self, value, NULL);
+#else
         struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
         PyObject *old = function->m_dict;
         CHECK_OBJECT_X(old);
@@ -246,6 +269,7 @@ static int Nuitka_Function_set_dict(PyObject *self, PyObject *value, void *data)
         Py_XDECREF(old);
 
         return 0;
+#endif
     } else {
         PyThreadState *tstate = PyThreadState_GET();
 
@@ -473,12 +497,41 @@ static int Nuitka_Function_set_kwdefaults(PyObject *self, PyObject *value, void 
     return 0;
 }
 
+// Gives new references to the "__annotations__" and the "__annotate__" of the
+// function as they are at one point in time, each can be NULL.
+static void Nuitka_Function_GetAnnotationsRefs(struct Nuitka_FunctionObject *function, PyObject **annotations,
+                                               PyObject **annotate) {
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(function);
+#endif
+    *annotations = function->m_annotations;
+    CHECK_OBJECT_X(*annotations);
+    Py_XINCREF(*annotations);
+
+#if PYTHON_VERSION >= 0x3e0
+    *annotate = function->m_annotate;
+    CHECK_OBJECT_X(*annotate);
+    Py_XINCREF(*annotate);
+#else
+    *annotate = NULL;
+#endif
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+}
+
 static PyObject *Nuitka_Function_get_annotations(PyObject *self, void *data) {
     CHECK_OBJECT(self);
     assert(Nuitka_Function_Check(self));
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
+    PyObject *result;
+    bool annotate_failed = false;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
     if (function->m_annotations == NULL) {
         NUITKA_MAY_BE_UNUSED PyThreadState *tstate = PyThreadState_GET();
 #if PYTHON_VERSION < 0x3e0
@@ -486,21 +539,35 @@ static PyObject *Nuitka_Function_get_annotations(PyObject *self, void *data) {
 #else
         if (function->m_annotate == NULL || function->m_annotate == Py_None) {
             function->m_annotations = MAKE_DICT_EMPTY(tstate);
-            if (function->m_annotations == NULL) {
-                return NULL;
-            }
         } else {
-            function->m_annotations = CALL_FUNCTION_WITH_SINGLE_ARG(tstate, function->m_annotate, const_int_pos_1);
-            if (function->m_annotations == NULL) {
-                return NULL;
+            PyObject *annotate = function->m_annotate;
+            Py_INCREF(annotate);
+
+            PyObject *annotations = CALL_FUNCTION_WITH_SINGLE_ARG(tstate, annotate, const_int_pos_1);
+
+            Py_DECREF(annotate);
+
+            // The call can assign the annotations itself, and without the GIL
+            // other threads can do it while the critical section is suspended.
+            if (annotations == NULL) {
+                annotate_failed = true;
+            } else if (function->m_annotations == NULL) {
+                function->m_annotations = annotations;
+            } else {
+                Py_DECREF(annotations);
             }
         }
 #endif
     }
-    CHECK_OBJECT(function->m_annotations);
 
-    Py_INCREF(function->m_annotations);
-    return function->m_annotations;
+    result = annotate_failed ? NULL : function->m_annotations;
+    CHECK_OBJECT_X(result);
+    Py_XINCREF(result);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    return result;
 }
 
 static int Nuitka_Function_set_annotations(PyObject *self, PyObject *value, void *data) {
@@ -516,19 +583,34 @@ static int Nuitka_Function_set_annotations(PyObject *self, PyObject *value, void
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *old = function->m_annotations;
-    CHECK_OBJECT_X(old);
+    PyObject *old;
+#if PYTHON_VERSION >= 0x3e0
+    PyObject *old_annotate;
+#endif
 
     Py_XINCREF(value);
-    function->m_annotations = value;
-    Py_XDECREF(old);
 
-#if PYTHON_VERSION >= 0x3e0
-    old = function->m_annotate;
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    old = function->m_annotations;
     CHECK_OBJECT_X(old);
 
+    function->m_annotations = value;
+
+#if PYTHON_VERSION >= 0x3e0
+    old_annotate = function->m_annotate;
+    CHECK_OBJECT_X(old_annotate);
+
     function->m_annotate = NULL;
+#endif
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
     Py_XDECREF(old);
+#if PYTHON_VERSION >= 0x3e0
+    Py_XDECREF(old_annotate);
 #endif
 
     return 0;
@@ -570,19 +652,28 @@ static PyObject *Nuitka_Function_get_annotate(PyObject *self, void *data) {
     assert(_PyObject_GC_IS_TRACKED(self));
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    if (function->m_annotate == NULL) {
+    PyObject *annotate;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    annotate = function->m_annotate;
+    CHECK_OBJECT_X(annotate);
+    Py_XINCREF(annotate);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    if (annotate == NULL) {
         Py_INCREF_IMMORTAL(Py_None);
         return Py_None;
     }
 
-    if (function->m_annotate == Py_None) {
+    if (annotate == Py_None) {
         return PyCFunction_NewEx(&Nuitka_Function_annotate_from_materialized_method, self, NULL);
     }
 
-    CHECK_OBJECT(function->m_annotate);
-
-    Py_INCREF(function->m_annotate);
-    return function->m_annotate;
+    return annotate;
 }
 
 static int Nuitka_Function_set_annotate(PyObject *self, PyObject *value, void *data) {
@@ -604,19 +695,31 @@ static int Nuitka_Function_set_annotate(PyObject *self, PyObject *value, void *d
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    PyObject *old = function->m_annotate;
-    CHECK_OBJECT_X(old);
+    PyObject *old;
+    PyObject *old_annotations = NULL;
+
     Py_XINCREF(value);
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    old = function->m_annotate;
+    CHECK_OBJECT_X(old);
+
     function->m_annotate = value;
-    Py_XDECREF(old);
 
     if (value != NULL) {
-        old = function->m_annotations;
-        CHECK_OBJECT_X(old);
+        old_annotations = function->m_annotations;
+        CHECK_OBJECT_X(old_annotations);
 
         function->m_annotations = NULL;
-        Py_XDECREF(old);
     }
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    Py_XDECREF(old);
+    Py_XDECREF(old_annotations);
 
     return 0;
 }
@@ -683,6 +786,23 @@ static PyObject *Nuitka_Function_get_builtins(PyObject *self, void *data) {
 #endif
 
 #if PYTHON_VERSION >= 0x3c0
+// Gives a new reference to the "__type_params__" of the function, or NULL.
+static PyObject *Nuitka_Function_GetTypeParamsRef(struct Nuitka_FunctionObject *function) {
+    PyObject *result;
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(function);
+#endif
+    result = function->m_type_params;
+    CHECK_OBJECT_X(result);
+    Py_XINCREF(result);
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    return result;
+}
+
 static int Nuitka_Function_set_type_params(PyObject *self, PyObject *value, void *data) {
     CHECK_OBJECT(self);
     CHECK_OBJECT_X(value);
@@ -697,7 +817,23 @@ static int Nuitka_Function_set_type_params(PyObject *self, PyObject *value, void
     }
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    Py_SETREF(function->m_type_params, Py_NewRef(value));
+    PyObject *old;
+
+    Py_INCREF(value);
+
+#ifdef Py_GIL_DISABLED
+    Py_BEGIN_CRITICAL_SECTION(self);
+#endif
+    old = function->m_type_params;
+    CHECK_OBJECT(old);
+
+    function->m_type_params = value;
+#ifdef Py_GIL_DISABLED
+    Py_END_CRITICAL_SECTION();
+#endif
+
+    Py_DECREF(old);
+
     return 0;
 }
 
@@ -706,13 +842,14 @@ static PyObject *Nuitka_Function_get_type_params(PyObject *self, void *data) {
     assert(Nuitka_Function_Check(self));
     assert(_PyObject_GC_IS_TRACKED(self));
 
-    struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    if (function->m_type_params == NULL) {
+    PyObject *result = Nuitka_Function_GetTypeParamsRef((struct Nuitka_FunctionObject *)self);
+
+    if (result == NULL) {
         Py_INCREF_IMMORTAL(const_tuple_empty);
         return const_tuple_empty;
     }
-    Py_INCREF(function->m_type_params);
-    return function->m_type_params;
+
+    return result;
 }
 #endif
 
@@ -724,16 +861,17 @@ static int Nuitka_Function_set_module(PyObject *self, PyObject *value, void *dat
 
     PyThreadState *tstate = PyThreadState_GET();
 
-    struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    if (function->m_dict == NULL) {
-        function->m_dict = MAKE_DICT_EMPTY(tstate);
-    }
+    PyObject *dict = Nuitka_Function_GetDictRef((struct Nuitka_FunctionObject *)self, true);
 
     if (value == NULL) {
         value = Py_None;
     }
 
-    return DICT_SET_ITEM(tstate, function->m_dict, const_str_plain___module__, value) ? 0 : -1;
+    bool result = DICT_SET_ITEM(tstate, dict, const_str_plain___module__, value);
+
+    Py_DECREF(dict);
+
+    return result ? 0 : -1;
 }
 
 static PyObject *Nuitka_Function_get_module(PyObject *self, void *data) {
@@ -746,8 +884,12 @@ static PyObject *Nuitka_Function_get_module(PyObject *self, void *data) {
     PyThreadState *tstate = PyThreadState_GET();
 
     struct Nuitka_FunctionObject *function = (struct Nuitka_FunctionObject *)self;
-    if (function->m_dict != NULL) {
-        result = DICT_GET_ITEM1(tstate, function->m_dict, const_str_plain___module__);
+    PyObject *dict = Nuitka_Function_GetDictRef(function, false);
+
+    if (dict != NULL) {
+        result = DICT_GET_ITEM1(tstate, dict, const_str_plain___module__);
+
+        Py_DECREF(dict);
 
         if (result != NULL) {
             return result;
@@ -851,31 +993,36 @@ static PyObject *Nuitka_Function_clone(PyObject *self, PyObject *unused) {
     Py_INCREF(function->m_defaults);
 
 #if PYTHON_VERSION >= 0x3c0
-    Py_XINCREF(function->m_type_params);
+    PyObject *type_params = Nuitka_Function_GetTypeParamsRef(function);
 #endif
 
 #if PYTHON_VERSION >= 0x300
     PyThreadState *tstate = PyThreadState_GET();
 
-    PyObject *annotations = NULL;
+    PyObject *annotations;
+    PyObject *annotate;
+    Nuitka_Function_GetAnnotationsRefs(function, &annotations, &annotate);
 
 #if PYTHON_VERSION >= 0x3e0
-    bool annotations_explicit_none = function->m_annotate == NULL && function->m_annotations != NULL;
-
-    if (function->m_annotate != NULL && function->m_annotate != Py_None) {
-        annotations = function->m_annotate;
-        Py_INCREF(annotations);
-    } else
+    bool annotations_explicit_none = annotate == NULL && annotations != NULL;
 #endif
-    {
-        annotations = function->m_annotations;
+
+    if (annotate != NULL && annotate != Py_None) {
+        Py_XDECREF(annotations);
+        annotations = annotate;
+    } else {
+        Py_XDECREF(annotate);
 
         if (annotations != NULL) {
-            if (DICT_SIZE(annotations) != 0) {
-                annotations = DICT_COPY(tstate, annotations);
+            PyObject *annotations_value = annotations;
+
+            if (DICT_SIZE(annotations_value) != 0) {
+                annotations = DICT_COPY(tstate, annotations_value);
             } else {
                 annotations = NULL;
             }
+
+            Py_DECREF(annotations_value);
         }
     }
 
@@ -902,7 +1049,7 @@ static PyObject *Nuitka_Function_clone(PyObject *self, PyObject *unused) {
 #if PYTHON_VERSION >= 0x300
                             ,
 #if PYTHON_VERSION >= 0x3c0
-                            function->m_type_params
+                            type_params
 #else
                             NULL
 #endif
@@ -1416,14 +1563,28 @@ PyObject *Nuitka_Function_GetFunctionState(struct Nuitka_FunctionObject *functio
     PyTuple_SET_ITEM(result, 7, closure);
 
 #if PYTHON_VERSION >= 0x300
-    PyTuple_SET_ITEM0(result, 8,
-                      (function->m_annotations && DICT_SIZE(function->m_annotations) > 0) ? function->m_annotations
-                                                                                          : Py_None);
+    PyObject *annotations;
+    PyObject *annotate;
+    Nuitka_Function_GetAnnotationsRefs(function, &annotations, &annotate);
+    Py_XDECREF(annotate);
+
+    if (annotations != NULL && DICT_SIZE(annotations) > 0) {
+        PyTuple_SET_ITEM(result, 8, annotations);
+    } else {
+        Py_XDECREF(annotations);
+        PyTuple_SET_ITEM_IMMORTAL(result, 8, Py_None);
+    }
 #else
     PyTuple_SET_ITEM_IMMORTAL(result, 8, Py_None);
 #endif
 
-    PyTuple_SET_ITEM0(result, 9, function->m_dict ? function->m_dict : Py_None);
+    PyObject *dict = Nuitka_Function_GetDictRef(function, false);
+
+    if (dict != NULL) {
+        PyTuple_SET_ITEM(result, 9, dict);
+    } else {
+        PyTuple_SET_ITEM_IMMORTAL(result, 9, Py_None);
+    }
     CHECK_OBJECT_DEEP(result);
 
     return result;
