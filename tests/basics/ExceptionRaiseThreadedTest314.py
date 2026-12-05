@@ -11,39 +11,44 @@ import sys
 import threading
 
 ITERATIONS = 20000
+OVERLAP_ITERATIONS = 5000
 
 # CPython adds to the traceback of an exception instance every time it is
 # raised, and releases a very long traceback chain with deep recursion.
 TRACEBACK_RESET_INTERVAL = 16
 
 errors = []
+iterations = []
 
 shared_exception = ValueError("shared")
-
-
-def limit_traceback(i):
-    if i % TRACEBACK_RESET_INTERVAL == 0:
-        shared_exception.__traceback__ = None
 
 
 def check(exception):
     assert exception is shared_exception, exception
 
 
-def plain_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
+def keep_raising(index):
+    if iterations[index] >= ITERATIONS and min(iterations) >= OVERLAP_ITERATIONS:
+        return False
 
+    if iterations[index] % TRACEBACK_RESET_INTERVAL == 0:
+        shared_exception.__traceback__ = None
+
+    iterations[index] += 1
+
+    return True
+
+
+def plain_raiser(index):
+    while keep_raising(index):
         try:
             raise shared_exception
         except ValueError as e:
             check(e)
 
 
-def context_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def context_raiser(index):
+    while keep_raising(index):
         try:
             raise KeyError("first")
         except KeyError:
@@ -53,20 +58,16 @@ def context_raiser():
                 check(e)
 
 
-def cause_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def cause_raiser(index):
+    while keep_raising(index):
         try:
             raise shared_exception from KeyError("cause")
         except ValueError as e:
             check(e)
 
 
-def re_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def re_raiser(index):
+    while keep_raising(index):
         try:
             try:
                 raise shared_exception
@@ -76,10 +77,8 @@ def re_raiser():
             check(e)
 
 
-def traceback_reader():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def traceback_reader(index):
+    while keep_raising(index):
         try:
             raise shared_exception
         except ValueError as e:
@@ -106,18 +105,16 @@ def raise_level1():
     raise_level2()
 
 
-def nested_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def nested_raiser(index):
+    while keep_raising(index):
         try:
             raise_level1()
         except ValueError as e:
             check(e)
 
 
-def traceback_remover():
-    for _i in range(ITERATIONS):
+def traceback_remover(index):
+    while keep_raising(index):
         try:
             raise shared_exception.with_traceback(None)
         except ValueError as e:
@@ -135,10 +132,8 @@ class Swallow(object):
         return True
 
 
-def with_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def with_raiser(index):
+    while keep_raising(index):
         with Swallow():
             raise shared_exception
 
@@ -155,10 +150,8 @@ def waiting_generator():
         yield 2
 
 
-def generator_raiser():
-    for i in range(ITERATIONS):
-        limit_traceback(i)
-
+def generator_raiser(index):
+    while keep_raising(index):
         try:
             for _value in raising_generator():
                 pass
@@ -175,14 +168,17 @@ def generator_raiser():
             check(e)
 
 
-def guarded(function, start_event):
+def raising(function, index, start_event):
     def run():
         start_event.wait()
 
         try:
-            function()
+            function(index)
         except BaseException as e:  # pylint: disable=broad-except
             errors.append("%s: %r" % (function.__name__, e))
+        finally:
+            # The threads wait for all of them, also for one that gave up.
+            iterations[index] = ITERATIONS
 
     return run
 
@@ -190,19 +186,22 @@ def guarded(function, start_event):
 def main():
     start_event = threading.Event()
 
+    functions = (
+        plain_raiser,
+        context_raiser,
+        cause_raiser,
+        re_raiser,
+        traceback_reader,
+        nested_raiser,
+        traceback_remover,
+        with_raiser,
+        generator_raiser,
+    )
+    iterations.extend([0] * len(functions))
+
     threads = [
-        threading.Thread(target=guarded(function, start_event))
-        for function in (
-            plain_raiser,
-            context_raiser,
-            cause_raiser,
-            re_raiser,
-            traceback_reader,
-            nested_raiser,
-            traceback_remover,
-            with_raiser,
-            generator_raiser,
-        )
+        threading.Thread(target=raising(function, index, start_event))
+        for index, function in enumerate(functions)
     ]
 
     for thread in threads:
