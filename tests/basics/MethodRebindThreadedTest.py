@@ -7,10 +7,12 @@ from __future__ import print_function
 
 import threading
 
-WRITER_ITERATIONS = 20000
+WRITER_ITERATIONS = 100000
+READER_ITERATIONS = 100000
 
 writers_active = True
 errors = []
+reader_iterations = []
 
 
 class Payload(object):
@@ -36,14 +38,20 @@ def make_init(n):
     return __init__
 
 
+def readers_behind():
+    return min(reader_iterations) < READER_ITERATIONS
+
+
 def init_reader():
-    while writers_active:
-        check(Thing().value)
+    check(Thing().value)
 
 
 def init_writer():
-    for i in range(WRITER_ITERATIONS):
+    i = 0
+
+    while i < WRITER_ITERATIONS or readers_behind():
         Thing.__init__ = make_init(i)
+        i += 1
 
 
 class Context(object):
@@ -65,19 +73,36 @@ shared_context = Context()
 
 
 def with_reader():
-    context = shared_context
-
-    while writers_active:
-        with context as value:
-            check(value)
+    with shared_context as value:
+        check(value)
 
 
 def with_writer():
-    for i in range(WRITER_ITERATIONS):
+    i = 0
+
+    while i < WRITER_ITERATIONS or readers_behind():
         Context.__enter__ = make_enter(i)
+        i += 1
 
 
-def guarded(function, start_event):
+def reading(function, index, start_event):
+    def run():
+        start_event.wait()
+
+        try:
+            while writers_active:
+                function()
+                reader_iterations[index] += 1
+        except BaseException as e:  # pylint: disable=broad-except
+            errors.append("%s: %r" % (function.__name__, e))
+        finally:
+            # The writers wait for the readers, also for one that gave up.
+            reader_iterations[index] = READER_ITERATIONS
+
+    return run
+
+
+def writing(function, start_event):
     def run():
         start_event.wait()
 
@@ -94,12 +119,15 @@ def main():
 
     start_event = threading.Event()
 
+    reader_functions = (init_reader, with_reader) * 2
+    reader_iterations.extend([0] * len(reader_functions))
+
     readers = [
-        threading.Thread(target=guarded(function, start_event))
-        for function in (init_reader, with_reader) * 2
+        threading.Thread(target=reading(function, index, start_event))
+        for index, function in enumerate(reader_functions)
     ]
     writers = [
-        threading.Thread(target=guarded(function, start_event))
+        threading.Thread(target=writing(function, start_event))
         for function in (init_writer, with_writer)
     ]
 
