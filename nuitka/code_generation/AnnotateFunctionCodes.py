@@ -21,6 +21,7 @@ from .PythonSourceCodeGeneration import (
     getFunctionMakerIdentifier,
 )
 from .templates.CodeTemplatesFunction import (
+    template_annotate_code_object_init,
     template_annotate_function_closure_setup,
     template_make_function,
 )
@@ -98,16 +99,18 @@ def _getClosureSetupCode(closure_variables):
 
 
 def _getCodeObjectCreationCode(context, marshalled, function_identifier, first_lineno):
-    """Get the C code to create the annotate code object, and to release it.
+    """Get the C code to provide the annotate code object, and to release it.
 
     A definition that can be executed repeatedly, e.g. a nested function on
-    every call, unmarshals the immutable code object once and shares it
-    between every function created from it, as CPython does, and must then
-    not release it, while one that is executed once creates and releases it.
+    every call, shares one immutable code object between every function
+    created from it, as CPython does. That one is created with the module,
+    which is before any thread can execute the definition, and is never
+    released, while a definition that is executed once creates and releases
+    its own.
 
     Returns:
         Tuple of the C code providing the 'code' variable, and the C code
-        releasing it, which is empty when it is cached.
+        releasing it, which is empty when it is shared.
     """
     marshalled_code = context.getBlobConstantCode(
         marshalled,
@@ -115,23 +118,23 @@ def _getCodeObjectCreationCode(context, marshalled, function_identifier, first_l
     )
 
     if context.mayRecurse():
-        # Racing threads can at worst each unmarshal it, and keep one.
-        code_object_setup = """\
-    static PyObject *code_cache = NULL;
-    PyObject *code = code_cache;
-    if (code == NULL) {
-        code = PyMarshal_ReadObjectFromString(
-            %(marshalled)s,
-            %(marshalled_size)d);
-        assert(code != NULL);
-        USE_CODE_OBJECT_WITH_LINE(code, module_filename_obj, %(first_lineno)d);
-        code_cache = code;
-    }
-""" % {
-            "marshalled": marshalled_code,
-            "marshalled_size": len(marshalled),
-            "first_lineno": first_lineno,
-        }
+        code_object_name = "annotate_code_%s" % function_identifier
+
+        context.addDeclaration(
+            code_object_name, "static PyObject *%s = NULL;" % code_object_name
+        )
+
+        context.addModuleInitCode(
+            template_annotate_code_object_init
+            % {
+                "code_object_name": code_object_name,
+                "marshalled": marshalled_code,
+                "marshalled_size": len(marshalled),
+                "first_lineno": first_lineno,
+            }
+        )
+
+        code_object_setup = "    PyObject *code = %s;\n" % code_object_name
         code_object_release = ""
     else:
         code_object_setup = """\

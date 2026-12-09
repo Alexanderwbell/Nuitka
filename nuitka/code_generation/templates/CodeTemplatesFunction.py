@@ -75,6 +75,18 @@ function_return_exit:
    assert(had_error || !HAS_ERROR_OCCURRED(tstate));
    return tmp_return_value;"""
 
+# The module code can be executed again, e.g. for "importlib.reload", when
+# other threads may be using the code object, so it is only created once.
+template_annotate_code_object_init = """\
+if (%(code_object_name)s == NULL) {
+    %(code_object_name)s = PyMarshal_ReadObjectFromString(
+        %(marshalled)s,
+        %(marshalled_size)d);
+    assert(%(code_object_name)s != NULL);
+    USE_CODE_OBJECT_WITH_LINE(%(code_object_name)s, module_filename_obj, %(first_lineno)d);
+}
+"""
+
 template_annotate_function_closure_setup = """\
 PyObject *closure_tuple = MAKE_TUPLE_EMPTY(tstate, %(closure_count)d);
 assert(closure_tuple != NULL);

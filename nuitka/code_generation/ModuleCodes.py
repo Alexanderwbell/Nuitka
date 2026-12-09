@@ -150,8 +150,6 @@ def getModuleCode(
     if is_top == 1 and shallMakeModule():
         template += template_module_external_entry_point
 
-    module_init_codes = context.getModuleInitCodes()
-
     module_filename = module.getRunTimeFilename()
 
     # Intentionally never released, as module code objects reference it for the
@@ -163,7 +161,9 @@ def getModuleCode(
             constant=module_filename
         )
 
-    module_init_codes.append("module_filename_obj = %s;" % module_filename_obj_code)
+    module_init_codes = [
+        "module_filename_obj = %s;" % module_filename_obj_code
+    ] + context.getModuleInitCodes()
 
     is_dunder_main = module.isMainModule()
 
